@@ -1,12 +1,17 @@
 <?php
 
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\DashboardController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware('guest')->group(function () {
     Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
     Route::post('/login', [AuthController::class, 'login'])->name('login.submit')->middleware('throttle:5,1');
 });
-
 Route::post('/logout', [AuthController::class, 'logout'])->name('logout')->middleware('auth');
-Route::get('/', fn() => redirect()->route('login'));
+Route::get('/', fn() => auth()->check() && auth()->user()->role === 'staff'
+    ? redirect()->route('staff-portal.index') : redirect()->route('dashboard'));
+
+Route::middleware(['auth', 'role:admin'])->group(function () {
+    Route::get('/dashboard', DashboardController::class)->name('dashboard');
+});
