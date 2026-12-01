@@ -2,6 +2,9 @@
 
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\LocationController;
+use App\Http\Controllers\ShiftController;
+use App\Http\Controllers\StaffController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware('guest')->group(function () {
@@ -14,4 +17,9 @@ Route::get('/', fn() => auth()->check() && auth()->user()->role === 'staff'
 
 Route::middleware(['auth', 'role:admin'])->group(function () {
     Route::get('/dashboard', DashboardController::class)->name('dashboard');
+    Route::resource('staff', StaffController::class)->except(['show', 'destroy']);
+    Route::patch('/staff/{staff}/toggle', [StaffController::class, 'toggle'])->name('staff.toggle');
+    Route::resource('locations', LocationController::class)->except(['show', 'destroy']);
+    Route::resource('shifts', ShiftController::class)->except(['show', 'destroy']);
+
 });
