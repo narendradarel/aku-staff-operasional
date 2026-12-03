@@ -5,6 +5,7 @@ use App\Http\Controllers\AvailabilityController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\LocationController;
 use App\Http\Controllers\RequirementController;
+use App\Http\Controllers\ScheduleController;
 use App\Http\Controllers\ShiftController;
 use App\Http\Controllers\StaffController;
 use Illuminate\Support\Facades\Route;
@@ -29,5 +30,13 @@ Route::middleware(['auth', 'role:admin'])->group(function () {
     Route::put('/requirements', [RequirementController::class, 'update'])->name('requirements.update');
     Route::get('/availability', [AvailabilityController::class, 'index'])->name('availability.index');
     Route::put('/availability', [AvailabilityController::class, 'update'])->name('availability.update');
+
+    // === AREA ROUTE PERAN 3 (Schedules) ===
+    Route::get('/schedules', [ScheduleController::class, 'index'])->name('schedules.index');
+    Route::post('/schedules/batches', [ScheduleController::class, 'storeBatch'])->name('schedules.batches.store');
+    Route::post('/schedules/batches/{batch}/regenerate', [ScheduleController::class, 'regenerate'])->name('schedules.batches.regenerate');
+    Route::post('/schedules/batches/{batch}/publish', [ScheduleController::class, 'publish'])->name('schedules.batches.publish');
+    Route::put('/schedules/assignments/{assignment}', [ScheduleController::class, 'updateAssignment'])->name('schedules.assignments.update');
+    Route::get('/schedules/print', [ScheduleController::class, 'print'])->name('schedules.print');
 
 });

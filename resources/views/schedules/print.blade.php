@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="id">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Jadwal Cleaning Service - {{ $date }}</title>
+    <link rel="stylesheet" href="{{ asset('css/app.css') }}">
+</head>
+<body style="background:#fff;padding:24px">
+<div style="max-width:1000px;margin:0 auto">
+    <div class="heading">
+        <div>
+            <p class="eyebrow">PT ARTHA KEMBAR UTAMA — AKU STAFFOPS</p>
+            <h1>Jadwal Operasional Cleaning Service</h1>
+            <p>Tanggal Operasional: <b>{{ $date }}</b></p>
+        </div>
+        <div class="actions">
+            <button type="button" onclick="window.print()" class="btn primary">Cetak / Simpan PDF</button>
+        </div>
+    </div>
+
+    <div class="panel">
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>No</th>
+                        <th>Lokasi Kerja</th>
+                        <th>Shift</th>
+                        <th>Jam Kerja</th>
+                        <th>ID Staf</th>
+                        <th>Nama Personel</th>
+                        <th>Status</th>
+                        <th>Catatan</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @forelse($assignments as $idx => $item)
+                        <tr>
+                            <td>{{ $idx + 1 }}</td>
+                            <td><b>{{ $item->location->name }}</b></td>
+                            <td>{{ $item->shift->name }}</td>
+                            <td>{{ substr($item->shift->start_time, 0, 5) }} – {{ substr($item->shift->end_time, 0, 5) }}</td>
+                            <td>{{ $item->staff->code }}</td>
+                            <td><b>{{ $item->staff->name }}</b></td>
+                            <td><span class="pill {{ $item->status }}">{{ strtoupper($item->status) }}</span></td>
+                            <td>{{ $item->notes ?? '-' }}</td>
+                        </tr>
+                    @empty
+                        <tr>
+                            <td colspan="8" class="empty">Tidak ada jadwal operasional pada tanggal {{ $date }}.</td>
+                        </tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+</body>
+</html>
