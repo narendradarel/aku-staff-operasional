@@ -129,6 +129,7 @@ class SchedulingWorkflowTest extends TestCase
             'password' => 'password123',
         ])->assertRedirectToRoute('staff-portal.index');
         $this->assertAuthenticatedAs($staffUser);
+        $this->get('/')->assertRedirectToRoute('staff-portal.index');
 
         $this->get(route('locations.index'))->assertForbidden();
         $this->get(route('reports.index'))->assertForbidden();
@@ -142,6 +143,7 @@ class SchedulingWorkflowTest extends TestCase
             'password' => 'password123',
         ])->assertRedirectToRoute('dashboard');
         $this->assertAuthenticatedAs($admin);
+        $this->get('/')->assertRedirectToRoute('dashboard');
         $this->get(route('staff-portal.index'))->assertForbidden();
 
         // 2. Admin mengatur kebutuhan personel
@@ -222,6 +224,13 @@ class SchedulingWorkflowTest extends TestCase
             'staff_id' => $unavailableStaff->id,
         ]);
 
+        $this->get(route('dashboard'))
+            ->assertOk()
+            ->assertViewHas('assignmentCount', 2)
+            ->assertViewHas('draftCount', 2)
+            ->assertSee($staff->name)
+            ->assertSee($otherStaff->name);
+
         $filters = [
             'start_date' => $date,
             'end_date' => $date,
@@ -264,6 +273,11 @@ class SchedulingWorkflowTest extends TestCase
                 ->where('status', 'published')
                 ->count()
         );
+
+        $this->get(route('availability.index', ['date' => $date]))
+            ->assertOk()
+            ->assertViewHas('booked', fn ($bookings) => $bookings->has($staff->id))
+            ->assertSee($shift->name);
 
         // 7. Portal hanya menampilkan jadwal staf login
 
@@ -509,10 +523,93 @@ class SchedulingWorkflowTest extends TestCase
             'shift_id' => $nightShift->id,
             'status' => 'published',
         ]);
+
+        $this->get(route('availability.index', ['date' => $nextDate]))
+            ->assertOk()
+            ->assertViewHas('booked', function ($bookings) use ($staff, $nightShift, $eveningShift) {
+                $shiftIds = $bookings->get($staff->id, collect())->pluck('shift_id')->all();
+
+                return in_array($nightShift->id, $shiftIds, true)
+                    && in_array($eveningShift->id, $shiftIds, true);
+            });
+
+        $replacement = $this->createStaff('STF-NIGHT-002', 'Pengganti Shift Malam');
+        $secondBatch->assignments()->create([
+            'schedule_date' => $nextDate,
+            'location_id' => $locationB->id,
+            'shift_id' => $earlyShift->id,
+            'staff_id' => $replacement->id,
+            'status' => 'draft',
+        ]);
+
+        $nightAssignment = $firstBatch->assignments()->sole();
+        $this->put(route('schedules.assignments.update', $nightAssignment), [
+            'staff_id' => $replacement->id,
+        ])->assertSessionHasErrors('staff_id');
+
+        $this->assertSame($staff->id, $nightAssignment->fresh()->staff_id);
+    }
+
+    public function test_workload_includes_other_assignments_on_batch_end_date(): void
+    {
+        $admin = $this->createAdmin();
+        $first = $this->createStaff('STF-LOAD-001', 'Andi');
+        $second = $this->createStaff('STF-LOAD-002', 'Budi');
+        $location = WorkLocation::create(['name' => 'Lokasi Pemerataan']);
+        $morning = Shift::create([
+            'name' => 'Pagi',
+            'start_time' => '07:00:00',
+            'end_time' => '15:00:00',
+        ]);
+        $evening = Shift::create([
+            'name' => 'Sore',
+            'start_time' => '15:00:00',
+            'end_time' => '23:00:00',
+        ]);
+        $date = today()->toDateString();
+
+        foreach ([$first, $second] as $staff) {
+            Availability::create([
+                'staff_id' => $staff->id,
+                'date' => $date,
+                'status' => 'available',
+                'updated_by' => $admin->id,
+            ]);
+        }
+
+        $existingBatch = ScheduleBatch::create([
+            'title' => 'Batch pagi',
+            'start_date' => $date,
+            'end_date' => $date,
+        ]);
+        $existingBatch->assignments()->create([
+            'schedule_date' => $date,
+            'location_id' => $location->id,
+            'shift_id' => $morning->id,
+            'staff_id' => $first->id,
+            'status' => 'draft',
+        ]);
+        ShiftRequirement::create([
+            'location_id' => $location->id,
+            'shift_id' => $evening->id,
+            'required_count' => 1,
+        ]);
+
+        $this->actingAs($admin)
+            ->post(route('schedules.batches.store'), [
+                'title' => 'Batch sore',
+                'start_date' => $date,
+                'end_date' => $date,
+            ])
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        $assignment = ScheduleBatch::where('title', 'Batch sore')->sole()->assignments()->sole();
+        $this->assertSame($second->id, $assignment->staff_id);
     }
 
     // ==================================================
-    // TEST 3: SHIFT DURATION CALCULATION
+    // SHIFT DURATION CALCULATION
     // ==================================================
 
     public function test_shift_duration_calculation(): void

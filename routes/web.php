@@ -10,6 +10,7 @@ use App\Http\Controllers\ShiftController;
 use App\Http\Controllers\StaffController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\StaffPortalController;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
 // === AREA ROUTE PERAN 1 (Authentication) ===
@@ -20,8 +21,9 @@ Route::middleware('guest')->group(function () {
 
 Route::post('/logout', [AuthController::class, 'logout'])->name('logout')->middleware('auth');
 
-Route::get('/', fn() => auth()->check() && auth()->user()->role === 'staff'
-    ? redirect()->route('staff-portal.index') : redirect()->route('dashboard'));
+Route::get('/', fn (Request $request) => $request->user()?->role === 'staff'
+    ? redirect()->route('staff-portal.index')
+    : redirect()->route('dashboard'));
 
 // === AREA ROUTE ADMIN ===
 Route::middleware(['auth', 'role:admin'])->group(function () {

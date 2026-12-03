@@ -25,7 +25,8 @@ class AvailabilityController extends Controller
         $dayEnd = $dayStart->addDay();
 
         $booked = ScheduleAssignment::with(['shift', 'location', 'staff'])
-            ->whereBetween('schedule_date', [$dayStart->subDay()->toDateString(), $date])
+            ->where('schedule_date', '>=', $dayStart->subDay()->toDateString())
+            ->where('schedule_date', '<', $dayEnd->toDateString())
             ->whereIn('status', ['draft', 'published'])
             ->get()
             ->filter(function ($item) use ($dayStart, $dayEnd, $scheduler) {

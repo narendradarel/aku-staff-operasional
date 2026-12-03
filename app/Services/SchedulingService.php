@@ -45,10 +45,9 @@ class SchedulingService
 
         $existing = ScheduleAssignment::with('shift')
             ->where('staff_id', $staffId)
-            ->whereBetween('schedule_date', [
-                $baseDate->subDay()->toDateString(),
-                $baseDate->addDay()->toDateString(),
-            ])
+            // Batas eksklusif menyertakan seluruh tanggal berikutnya, termasuk tanggal yang disimpan dengan jam.
+            ->where('schedule_date', '>=', $baseDate->subDay()->toDateString())
+            ->where('schedule_date', '<', $baseDate->addDays(2)->toDateString())
             ->whereIn('status', ['draft', 'published'])
             ->when($ignoreAssignmentId, fn ($q) => $q->where('id', '!=', $ignoreAssignmentId))
             ->get();
@@ -89,13 +88,13 @@ class SchedulingService
         $period = CarbonPeriod::create($batch->start_date, $batch->end_date);
 
         // Hitung beban kerja awal staf pada rentang tanggal batch di luar batch ini.
+        $startDate = $batch->start_date->toDateString();
+        $endDateExclusive = $batch->end_date->copy()->addDay()->toDateString();
         $workload = [];
         foreach ($activeStaff as $st) {
             $workload[$st->id] = ScheduleAssignment::where('staff_id', $st->id)
-                ->whereBetween('schedule_date', [
-                    $batch->start_date->toDateString(),
-                    $batch->end_date->toDateString(),
-                ])
+                ->where('schedule_date', '>=', $startDate)
+                ->where('schedule_date', '<', $endDateExclusive)
                 ->where('batch_id', '!=', $batch->id)
                 ->whereIn('status', ['draft', 'published'])
                 ->count();
