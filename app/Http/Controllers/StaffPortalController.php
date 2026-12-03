@@ -18,6 +18,7 @@ class StaffPortalController extends Controller
     {
         $user = $request->user();
 
+        // Memastikan hanya staf yang dapat mengakses portal
         abort_unless($user?->role === 'staff', 403);
 
         // Mengambil profil staf berdasarkan akun login
@@ -38,12 +39,12 @@ class StaffPortalController extends Controller
         ], [
             'start_date' => [
                 'required',
-                'date_format:Y-m-d'
+                'date_format:Y-m-d',
             ],
             'end_date' => [
                 'required',
                 'date_format:Y-m-d',
-                'after_or_equal:start_date'
+                'after_or_equal:start_date',
             ],
         ])->validate();
 
@@ -55,25 +56,36 @@ class StaffPortalController extends Controller
         $durationHours = [];
 
         if ($staff) {
-            // Hanya mengambil jadwal milik staf
-            // yang sudah dipublikasikan
+
+            // Mengambil jadwal resmi milik staf login
             $assignments = ScheduleAssignment::with([
                 'location',
                 'shift',
-                'batch'
+                'batch',
             ])
                 ->where('staff_id', $staff->id)
                 ->where('status', 'published')
-                ->whereBetween('schedule_date', [
-                    $startDate,
+
+                // Filter tanggal kompatibel MySQL dan SQLite
+                ->whereDate(
+                    'schedule_date',
+                    '>=',
+                    $startDate
+                )
+                ->whereDate(
+                    'schedule_date',
+                    '<=',
                     $endDate
-                ])
+                )
+
                 ->orderBy('schedule_date')
                 ->orderBy('shift_id')
+                ->orderBy('id')
                 ->get();
 
             // Menghitung durasi setiap penugasan
             foreach ($assignments as $assignment) {
+
                 $hours = $assignment->shift
                     ? $durationService->calculate(
                         $assignment->shift

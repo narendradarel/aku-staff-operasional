@@ -17,7 +17,7 @@ class ReportController extends Controller
         ShiftDurationService $durationService
     ): array
     {
-        // Membatasi akses laporan hanya untuk admin
+        // Memastikan hanya admin yang dapat melihat laporan
         abort_unless($request->user()?->role === 'admin', 403);
 
         // Validasi filter dan pencarian
@@ -36,26 +36,26 @@ class ReportController extends Controller
         ], [
             'start_date' => [
                 'required',
-                'date_format:Y-m-d'
+                'date_format:Y-m-d',
             ],
             'end_date' => [
                 'required',
                 'date_format:Y-m-d',
-                'after_or_equal:start_date'
+                'after_or_equal:start_date',
             ],
             'location_id' => [
                 'nullable',
                 'integer',
-                'exists:work_locations,id'
+                'exists:work_locations,id',
             ],
             'status' => [
                 'required',
-                'in:published,draft,all'
+                'in:published,draft,all',
             ],
             'q' => [
                 'nullable',
                 'string',
-                'max:100'
+                'max:100',
             ],
         ])->validate();
 
@@ -70,12 +70,20 @@ class ReportController extends Controller
             'location',
             'shift',
             'staff',
-            'batch'
+            'batch',
         ])
-            ->whereBetween('schedule_date', [
-                $startDate,
+
+            // Filter tanggal kompatibel MySQL dan SQLite
+            ->whereDate(
+                'schedule_date',
+                '>=',
+                $startDate
+            )
+            ->whereDate(
+                'schedule_date',
+                '<=',
                 $endDate
-            ])
+            )
 
             // Filter lokasi
             ->when(
@@ -86,7 +94,7 @@ class ReportController extends Controller
                 )
             )
 
-            // Filter status
+            // Filter status jadwal
             ->when(
                 $status !== 'all',
                 fn ($query) => $query->where(
@@ -101,13 +109,30 @@ class ReportController extends Controller
 
             // Pencarian nama atau kode staf
             ->when($q !== '', function ($query) use ($q) {
-                $query->whereHas('staff', function ($staffQuery) use ($q) {
-                    $staffQuery->where(function ($search) use ($q) {
-                        $search
-                            ->where('name', 'like', '%' . $q . '%')
-                            ->orWhere('code', 'like', '%' . $q . '%');
-                    });
-                });
+                $query->whereHas(
+                    'staff',
+                    function ($staffQuery) use ($q) {
+
+                        $staffQuery->where(
+                            function ($search) use ($q) {
+
+                                $search
+                                    ->where(
+                                        'name',
+                                        'like',
+                                        '%' . $q . '%'
+                                    )
+                                    ->orWhere(
+                                        'code',
+                                        'like',
+                                        '%' . $q . '%'
+                                    );
+
+                            }
+                        );
+
+                    }
+                );
             })
 
             ->orderBy('schedule_date')
@@ -120,20 +145,25 @@ class ReportController extends Controller
         $durationHours = [];
 
         foreach ($assignments as $item) {
+
             $durationHours[$item->id] = $item->shift
                 ? $durationService->calculate($item->shift)
                 : 0;
+
         }
 
         // Menghitung ringkasan seluruh hasil filter
         $totalShifts = $assignments->count();
+
         $totalHours = array_sum($durationHours);
 
         // Rekapitulasi beban kerja setiap staf
         $staffSummary = $assignments
             ->groupBy('staff_id')
             ->map(function ($rows) use ($durationHours) {
+
                 return [
+
                     'staff' => $rows->first()->staff,
 
                     'shift_count' => $rows->count(),
@@ -147,7 +177,9 @@ class ReportController extends Controller
                         ->filter()
                         ->unique()
                         ->implode(', '),
+
                 ];
+
             })
             ->sortBy([
                 ['shift_count', 'desc'],
@@ -160,7 +192,9 @@ class ReportController extends Controller
         $locationSummary = $assignments
             ->groupBy('location_id')
             ->map(function ($rows) use ($durationHours) {
+
                 return [
+
                     'location' => $rows->first()->location,
 
                     'shift_count' => $rows->count(),
@@ -173,11 +207,13 @@ class ReportController extends Controller
                         ->pluck('staff_id')
                         ->unique()
                         ->count(),
+
                 ];
+
             })
             ->values();
 
-        // Mengambil daftar lokasi
+        // Daftar lokasi untuk filter laporan
         $locations = WorkLocation::orderBy('name')->get();
 
         $selectedLocation = $locationId !== ''
@@ -201,7 +237,7 @@ class ReportController extends Controller
         );
     }
 
-    // Menampilkan laporan dengan pagination
+    // Menampilkan halaman laporan dengan pagination
     public function index(
         Request $request,
         ShiftDurationService $durationService
@@ -233,6 +269,7 @@ class ReportController extends Controller
 
         // Pagination khusus tabel rekapitulasi staf
         $staffPage = new LengthAwarePaginator(
+
             $staffSummary
                 ->forPage($currentPage, $perPage)
                 ->values(),
@@ -248,6 +285,7 @@ class ReportController extends Controller
                 'pageName' => 'staff_page',
                 'query' => $request->except('staff_page'),
             ]
+
         );
 
         $data['staffPage'] = $staffPage;

@@ -1,0 +1,714 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Availability;
+use App\Models\ScheduleBatch;
+use App\Models\Shift;
+use App\Models\ShiftRequirement;
+use App\Models\Staff;
+use App\Models\User;
+use App\Models\WorkLocation;
+use App\Services\ShiftDurationService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Hash;
+use Tests\TestCase;
+
+class SchedulingWorkflowTest extends TestCase
+{
+    use RefreshDatabase {
+        refreshDatabase as private runSafeRefreshDatabase;
+    }
+
+    // ==================================================
+    // PENGAMAN DATABASE TESTING
+    // ==================================================
+
+    public function refreshDatabase()
+    {
+        if (
+            config('database.default') !== 'sqlite' ||
+            config('database.connections.sqlite.database') !== ':memory:' ||
+            !empty(config('database.connections.sqlite.url'))
+        ) {
+            throw new \RuntimeException(
+                'Pengujian dibatalkan. Gunakan SQLite in-memory.'
+            );
+        }
+
+        $this->runSafeRefreshDatabase();
+    }
+
+    // ==================================================
+    // HELPER PEMBUATAN DATA PENGUJIAN
+    // ==================================================
+
+    private function createAdmin(): User
+    {
+        return User::create([
+            'name' => 'Admin Pengujian',
+            'email' => 'admin@test.local',
+            'password' => Hash::make('password123'),
+            'role' => 'admin',
+        ]);
+    }
+
+    private function createStaff(
+        string $code,
+        string $name
+    ): Staff
+    {
+        return Staff::create([
+            'code' => $code,
+            'name' => $name,
+            'skill' => 'Cleaning Service',
+            'is_active' => true,
+        ]);
+    }
+
+    private function createStaffUser(Staff $staff): User
+    {
+        return User::create([
+            'name' => $staff->name,
+            'email' => strtolower($staff->code) . '@test.local',
+            'password' => Hash::make('password123'),
+            'role' => 'staff',
+            'staff_id' => $staff->id,
+        ]);
+    }
+
+    // ==================================================
+    // TEST 1: END-TO-END SCHEDULING WORKFLOW
+    // ==================================================
+
+    public function test_end_to_end_scheduling_workflow(): void
+    {
+        $admin = $this->createAdmin();
+
+        $staff = $this->createStaff(
+            'STF-UJI-001',
+            'Andi Pengujian'
+        );
+
+        $otherStaff = $this->createStaff(
+            'STF-UJI-002',
+            'Budi Pengujian'
+        );
+
+        $unavailableStaff = $this->createStaff(
+            'STF-UJI-003',
+            'Candra Pengujian'
+        );
+
+        $staffUser = $this->createStaffUser($staff);
+
+        $location = WorkLocation::create([
+            'name' => 'Gedung Pengujian A',
+            'address' => 'Alamat Pengujian A',
+            'is_active' => true,
+        ]);
+
+        $otherLocation = WorkLocation::create([
+            'name' => 'Gedung Pengujian B',
+            'is_active' => true,
+        ]);
+
+        $shift = Shift::create([
+            'name' => 'Shift Pagi Uji',
+            'start_time' => '07:00:00',
+            'end_time' => '15:00:00',
+            'is_active' => true,
+        ]);
+
+        $date = today()->toDateString();
+
+        // 1. Pengujian hak akses staf
+
+        $this->post(route('login.submit'), [
+            'email' => $staffUser->email,
+            'password' => 'password123',
+        ])->assertRedirectToRoute('staff-portal.index');
+        $this->assertAuthenticatedAs($staffUser);
+
+        $this->get(route('locations.index'))->assertForbidden();
+        $this->get(route('reports.index'))->assertForbidden();
+        $this->get(route('reports.print'))->assertForbidden();
+
+        $this->post(route('logout'))->assertRedirectToRoute('login');
+        $this->assertGuest();
+
+        $this->post(route('login.submit'), [
+            'email' => $admin->email,
+            'password' => 'password123',
+        ])->assertRedirectToRoute('dashboard');
+        $this->assertAuthenticatedAs($admin);
+        $this->get(route('staff-portal.index'))->assertForbidden();
+
+        // 2. Admin mengatur kebutuhan personel
+
+        $this->actingAs($admin)
+            ->put(route('requirements.update'), [
+                'needs' => [
+                    "{$location->id}-{$shift->id}" => 2,
+                ],
+            ])
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('shift_requirements', [
+            'location_id' => $location->id,
+            'shift_id' => $shift->id,
+            'required_count' => 2,
+        ]);
+
+        // 3. Admin menginput ketersediaan staf
+
+        $this->actingAs($admin)
+            ->put(route('availability.update'), [
+                'date' => $date,
+                'records' => [
+                    $staff->id => [
+                        'status' => 'available',
+                        'notes' => 'Siap bertugas',
+                    ],
+                    $otherStaff->id => [
+                        'status' => 'available',
+                        'notes' => 'Siap bertugas',
+                    ],
+                    $unavailableStaff->id => [
+                        'status' => 'unavailable',
+                        'notes' => 'Tidak dapat bertugas',
+                    ],
+                ],
+            ])
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('availabilities', [
+            'staff_id' => $staff->id,
+            'status' => 'available',
+        ]);
+
+        // 4. Generate jadwal otomatis
+
+        $this->actingAs($admin)
+            ->post(route('schedules.batches.store'), [
+                'title' => 'Batch Pengujian Harian',
+                'start_date' => $date,
+                'end_date' => $date,
+            ])
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        $batch = ScheduleBatch::where(
+            'title',
+            'Batch Pengujian Harian'
+        )->firstOrFail();
+
+        $this->assertEquals(
+            'draft',
+            $batch->status
+        );
+
+        $this->assertEquals(
+            2,
+            $batch->assignments()->count()
+        );
+
+        // Staf yang tidak tersedia tidak boleh dijadwalkan
+
+        $this->assertDatabaseMissing('schedule_assignments', [
+            'batch_id' => $batch->id,
+            'staff_id' => $unavailableStaff->id,
+        ]);
+
+        $filters = [
+            'start_date' => $date,
+            'end_date' => $date,
+        ];
+
+        // 5. Jadwal draft tidak boleh tampil di portal staf
+
+        $this->actingAs($staffUser)
+            ->get(route('staff-portal.index', $filters))
+            ->assertOk()
+            ->assertViewHas(
+                'assignments',
+                fn ($rows) => $rows->isEmpty()
+            );
+
+        // Laporan published belum memiliki data
+
+        $this->actingAs($admin)
+            ->get(route('reports.index', $filters))
+            ->assertOk()
+            ->assertViewHas('totalShifts', 0);
+
+        // 6. Admin mempublikasikan jadwal
+
+        $this->actingAs($admin)
+            ->post(route('schedules.batches.publish', [
+                'batch' => $batch->id,
+            ]))
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        $this->assertEquals(
+            'published',
+            $batch->fresh()->status
+        );
+
+        $this->assertEquals(
+            2,
+            $batch->assignments()
+                ->where('status', 'published')
+                ->count()
+        );
+
+        // 7. Portal hanya menampilkan jadwal staf login
+
+        $this->actingAs($staffUser)
+            ->get(route('staff-portal.index', $filters))
+            ->assertOk()
+            ->assertSee('Gedung Pengujian A')
+            ->assertSee('Shift Pagi Uji')
+            ->assertViewHas(
+                'assignments',
+                fn ($rows) =>
+                    $rows->count() === 1 &&
+                    (int) $rows->first()->staff_id === (int) $staff->id
+            )
+            ->assertViewHas(
+                'totalHours',
+                fn ($hours) => (float) $hours === 8.0
+            );
+
+        // 8. Pengujian total laporan
+
+        $this->actingAs($admin)
+            ->get(route('reports.index', $filters))
+            ->assertOk()
+            ->assertSee('Andi Pengujian')
+            ->assertSee('Budi Pengujian')
+            ->assertViewHas('totalShifts', 2)
+            ->assertViewHas(
+                'totalHours',
+                fn ($hours) => (float) $hours === 16.0
+            )
+            ->assertViewHas(
+                'locationSummary',
+                fn ($rows) => $rows->count() === 1
+                    && $rows->first()['location']->is($location)
+                    && $rows->first()['unique_staff'] === 2
+            );
+
+        $this->get(route('reports.index', [
+            ...$filters,
+            'location_id' => $otherLocation->id,
+        ]))
+            ->assertOk()
+            ->assertViewHas('selectedLocation', fn ($selected) => $selected->is($otherLocation))
+            ->assertViewHas('totalShifts', 0);
+
+        // 9. Pengujian pencarian nama staf dan filter lokasi
+
+        $searchFilters = array_merge($filters, [
+            'q' => 'Andi Pengujian',
+            'location_id' => $location->id,
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('reports.index', $searchFilters))
+            ->assertOk()
+            ->assertSee('Andi Pengujian')
+            ->assertDontSee('Budi Pengujian')
+            ->assertViewHas('totalShifts', 1);
+
+        // 10. Pengujian hasil cetak laporan
+
+        $this->actingAs($admin)
+            ->get(route('reports.print', $searchFilters))
+            ->assertOk()
+            ->assertViewIs('reports.print')
+            ->assertSee('Andi Pengujian')
+            ->assertDontSee('Budi Pengujian')
+            ->assertViewHas(
+                'totalHours',
+                fn ($hours) => (float) $hours === 8.0
+            );
+    }
+
+    // ==================================================
+    // TEST 2: OVERNIGHT CONFLICT AND STAFF SHORTAGE
+    // ==================================================
+
+    public function test_overnight_conflict_and_staff_shortage(): void
+    {
+        $admin = $this->createAdmin();
+
+        $staff = $this->createStaff(
+            'STF-NIGHT-001',
+            'Personel Shift Malam'
+        );
+
+        $locationA = WorkLocation::create([
+            'name' => 'Lokasi Uji A',
+            'is_active' => true,
+        ]);
+
+        $locationB = WorkLocation::create([
+            'name' => 'Lokasi Uji B',
+            'is_active' => true,
+        ]);
+
+        $nightShift = Shift::create([
+            'name' => 'Shift Malam',
+            'start_time' => '23:00:00',
+            'end_time' => '07:00:00',
+            'is_active' => true,
+        ]);
+
+        $earlyShift = Shift::create([
+            'name' => 'Shift Dini Hari',
+            'start_time' => '05:00:00',
+            'end_time' => '09:00:00',
+            'is_active' => true,
+        ]);
+
+        $eveningShift = Shift::create([
+            'name' => 'Shift Sore',
+            'start_time' => '15:00:00',
+            'end_time' => '23:00:00',
+            'is_active' => true,
+        ]);
+
+        $firstDate = today()->toDateString();
+
+        $nextDate = today()
+            ->addDay()
+            ->toDateString();
+
+        // Staf tersedia pada kedua tanggal
+
+        foreach ([$firstDate, $nextDate] as $date) {
+            Availability::create([
+                'staff_id' => $staff->id,
+                'date' => $date,
+                'status' => 'available',
+                'notes' => 'Data pengujian',
+                'updated_by' => $admin->id,
+            ]);
+        }
+
+        // Kebutuhan shift malam pada tanggal pertama
+
+        $nightRequirement = ShiftRequirement::create([
+            'location_id' => $locationA->id,
+            'shift_id' => $nightShift->id,
+            'required_count' => 1,
+        ]);
+
+        // Generate batch shift malam
+
+        $this->actingAs($admin)
+            ->post(route('schedules.batches.store'), [
+                'title' => 'Batch Shift Malam',
+                'start_date' => $firstDate,
+                'end_date' => $firstDate,
+            ])
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        $firstBatch = ScheduleBatch::where(
+            'title',
+            'Batch Shift Malam'
+        )->firstOrFail();
+
+        $this->assertEquals(
+            1,
+            $firstBatch->assignments()->count()
+        );
+
+        // Publikasikan jadwal pertama
+
+        $this->actingAs($admin)
+            ->post(route('schedules.batches.publish', [
+                'batch' => $firstBatch->id,
+            ]))
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        // Ubah kebutuhan pada tanggal berikutnya
+
+        $nightRequirement->update([
+            'required_count' => 0,
+        ]);
+
+        // Shift 05.00 - 09.00 bertabrakan
+        // dengan shift malam sebelumnya
+
+        ShiftRequirement::create([
+            'location_id' => $locationB->id,
+            'shift_id' => $earlyShift->id,
+            'required_count' => 1,
+        ]);
+
+        // Shift 15.00 - 23.00 tidak bertabrakan
+
+        ShiftRequirement::create([
+            'location_id' => $locationB->id,
+            'shift_id' => $eveningShift->id,
+            'required_count' => 1,
+        ]);
+
+        // Generate batch kedua
+
+        $this->actingAs($admin)
+            ->post(route('schedules.batches.store'), [
+                'title' => 'Batch Pengujian Bentrok',
+                'start_date' => $nextDate,
+                'end_date' => $nextDate,
+            ])
+            ->assertRedirect()
+            ->assertSessionHasNoErrors()
+            ->assertSessionHas('shortages');
+
+        $secondBatch = ScheduleBatch::where(
+            'title',
+            'Batch Pengujian Bentrok'
+        )->firstOrFail();
+
+        // Dari dua kebutuhan, hanya satu yang valid
+
+        $this->assertEquals(
+            1,
+            $secondBatch->assignments()->count()
+        );
+
+        // Shift yang bentrok tidak boleh dibuat
+
+        $this->assertDatabaseMissing('schedule_assignments', [
+            'batch_id' => $secondBatch->id,
+            'staff_id' => $staff->id,
+            'shift_id' => $earlyShift->id,
+        ]);
+
+        // Shift yang valid harus tetap disimpan
+
+        $this->assertDatabaseHas('schedule_assignments', [
+            'batch_id' => $secondBatch->id,
+            'staff_id' => $staff->id,
+            'shift_id' => $eveningShift->id,
+        ]);
+
+        // Jadwal sebelumnya tidak boleh terhapus
+
+        $this->assertDatabaseHas('schedule_assignments', [
+            'batch_id' => $firstBatch->id,
+            'staff_id' => $staff->id,
+            'shift_id' => $nightShift->id,
+            'status' => 'published',
+        ]);
+    }
+
+    // ==================================================
+    // TEST 3: SHIFT DURATION CALCULATION
+    // ==================================================
+
+    public function test_shift_duration_calculation(): void
+    {
+        $service = app(ShiftDurationService::class);
+
+        $morningShift = new Shift([
+            'name' => 'Pagi',
+            'start_time' => '07:00:00',
+            'end_time' => '15:00:00',
+        ]);
+
+        $afternoonShift = new Shift([
+            'name' => 'Siang',
+            'start_time' => '15:00:00',
+            'end_time' => '23:00:00',
+        ]);
+
+        $nightShift = new Shift([
+            'name' => 'Malam',
+            'start_time' => '23:00:00',
+            'end_time' => '07:00:00',
+        ]);
+
+        $shortShift = new Shift([
+            'name' => 'Shift Pendek',
+            'start_time' => '08:00:00',
+            'end_time' => '12:30:00',
+        ]);
+
+        // Shift pagi = 8 jam
+
+        $this->assertEquals(
+            8.0,
+            $service->calculate($morningShift)
+        );
+
+        // Shift siang = 8 jam
+
+        $this->assertEquals(
+            8.0,
+            $service->calculate($afternoonShift)
+        );
+
+        // Shift malam lintas tengah malam = 8 jam
+
+        $this->assertEquals(
+            8.0,
+            $service->calculate($nightShift)
+        );
+
+        // Shift pendek = 4,5 jam
+
+        $this->assertEquals(
+            4.5,
+            $service->calculate($shortShift)
+        );
+    }
+
+    // ==================================================
+    // TEST 4: REPORT PAGINATION AND PRINT
+    // ==================================================
+
+    public function test_report_pagination_and_print(): void
+    {
+        $admin = $this->createAdmin();
+
+        $date = today()->toDateString();
+
+        $location = WorkLocation::create([
+            'name' => 'Lokasi Pagination',
+            'is_active' => true,
+        ]);
+
+        $shift = Shift::create([
+            'name' => 'Shift Pagination',
+            'start_time' => '07:00:00',
+            'end_time' => '15:00:00',
+            'is_active' => true,
+        ]);
+
+        // Membuat 12 staf dummy
+
+        for ($i = 1; $i <= 12; $i++) {
+
+            $staff = $this->createStaff(
+                sprintf('STF-PG-%03d', $i),
+                sprintf('Personel Pagination %02d', $i)
+            );
+
+            Availability::create([
+                'staff_id' => $staff->id,
+                'date' => $date,
+                'status' => 'available',
+                'notes' => 'Data pagination',
+                'updated_by' => $admin->id,
+            ]);
+        }
+
+        // Membuat kebutuhan sebanyak 12 staf
+
+        ShiftRequirement::create([
+            'location_id' => $location->id,
+            'shift_id' => $shift->id,
+            'required_count' => 12,
+        ]);
+
+        // Generate 12 penugasan
+
+        $this->actingAs($admin)
+            ->post(route('schedules.batches.store'), [
+                'title' => 'Batch Pagination',
+                'start_date' => $date,
+                'end_date' => $date,
+            ])
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        $batch = ScheduleBatch::where(
+            'title',
+            'Batch Pagination'
+        )->firstOrFail();
+
+        $this->assertEquals(
+            12,
+            $batch->assignments()->count()
+        );
+
+        // Publikasikan jadwal
+
+        $this->actingAs($admin)
+            ->post(route('schedules.batches.publish', [
+                'batch' => $batch->id,
+            ]))
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        $filters = [
+            'start_date' => $date,
+            'end_date' => $date,
+            'q' => 'STF-PG-',
+        ];
+
+        // Halaman pertama menampilkan 10 staf
+
+        $this->actingAs($admin)
+            ->get(route('reports.index', array_merge(
+                $filters,
+                ['staff_page' => 1]
+            )))
+            ->assertOk()
+            ->assertViewHas(
+                'staffPage',
+                fn ($page) =>
+                    $page->count() === 10 &&
+                    $page->total() === 12
+            )
+            ->assertViewHas('totalShifts', 12)
+            ->assertViewHas(
+                'totalHours',
+                fn ($hours) => (float) $hours === 96.0
+            );
+
+        // Halaman kedua menampilkan 2 staf
+
+        $this->actingAs($admin)
+            ->get(route('reports.index', array_merge(
+                $filters,
+                ['staff_page' => 2]
+            )))
+            ->assertOk()
+            ->assertViewHas(
+                'staffPage',
+                fn ($page) =>
+                    $page->count() === 2 &&
+                    $page->currentPage() === 2
+            )
+            ->assertViewHas('totalShifts', 12)
+            ->assertViewHas(
+                'totalHours',
+                fn ($hours) => (float) $hours === 96.0
+            );
+
+        // Dokumen cetak tetap memuat seluruh 12 staf
+
+        $this->actingAs($admin)
+            ->get(route('reports.print', $filters))
+            ->assertOk()
+            ->assertViewHas(
+                'staffSummary',
+                fn ($rows) => $rows->count() === 12
+            )
+            ->assertViewHas('totalShifts', 12)
+            ->assertViewHas(
+                'totalHours',
+                fn ($hours) => (float) $hours === 96.0
+            );
+    }
+}
