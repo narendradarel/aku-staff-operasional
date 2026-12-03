@@ -108,6 +108,7 @@
 
             .report-section {
                 break-inside: auto;
+                page-break-inside: auto;
             }
 
         }
@@ -126,36 +127,71 @@
         <div>
 
             <p class="eyebrow">
+
                 PT ARTHA KEMBAR UTAMA — AKU STAFFOPS
+
             </p>
 
-            <h1>Laporan Penjadwalan Cleaning Service</h1>
+            <h1>
+
+                Laporan Penjadwalan Cleaning Service
+
+            </h1>
 
             <p>
+
                 Periode:
+
                 <b>
+
                     {{ \Carbon\Carbon::parse($startDate)->format('d-m-Y') }}
+
                 </b>
 
                 s.d.
 
                 <b>
+
                     {{ \Carbon\Carbon::parse($endDate)->format('d-m-Y') }}
+
                 </b>
+
             </p>
 
             <p>
+
                 Lokasi:
+
                 <b>
+
                     {{ $selectedLocation?->name ?? 'Semua Lokasi' }}
+
                 </b>
 
                 · Status:
 
                 <b>
-                    {{ $status === 'all' ? 'DRAFT & PUBLISHED' : strtoupper($status) }}
+
+                    {{ $status === 'all'
+                        ? 'DRAFT & PUBLISHED'
+                        : strtoupper($status) }}
+
                 </b>
+
             </p>
+
+            {{-- INFORMASI PENCARIAN --}}
+            @if ($q !== '')
+
+                <p>
+
+                    Pencarian staf:
+
+                    <b>{{ $q }}</b>
+
+                </p>
+
+            @endif
 
         </div>
 
@@ -173,7 +209,8 @@
                     'start_date' => $startDate,
                     'end_date' => $endDate,
                     'location_id' => $locationId,
-                    'status' => $status
+                    'status' => $status,
+                    'q' => $q
                 ]) }}"
                class="btn">
 
@@ -216,7 +253,9 @@
             <span>TOTAL JAM TERJADWAL</span>
 
             <b>
+
                 {{ number_format($totalHours, 2, ',', '.') }}
+
             </b>
 
             <small>Jam</small>
@@ -257,11 +296,17 @@
                 <thead>
 
                     <tr>
+
                         <th>No</th>
+
                         <th>Lokasi Kerja</th>
+
                         <th>Total Shift</th>
+
                         <th>Total Jam</th>
+
                         <th>Personel Unik</th>
+
                     </tr>
 
                 </thead>
@@ -272,24 +317,43 @@
 
                         <tr>
 
-                            <td>{{ $loop->iteration }}</td>
+                            <td>
+
+                                {{ $loop->iteration }}
+
+                            </td>
 
                             <td>
+
                                 <b>
+
                                     {{ $row['location']?->name ?? '-' }}
+
                                 </b>
+
                             </td>
 
                             <td>
+
                                 {{ $row['shift_count'] }}
+
                             </td>
 
                             <td>
-                                {{ number_format($row['total_hours'], 2, ',', '.') }} jam
+
+                                {{ number_format(
+                                    $row['total_hours'],
+                                    2,
+                                    ',',
+                                    '.'
+                                ) }} jam
+
                             </td>
 
                             <td>
+
                                 {{ $row['unique_staff'] }} orang
+
                             </td>
 
                         </tr>
@@ -297,9 +361,14 @@
                     @empty
 
                         <tr>
+
                             <td colspan="5" class="empty">
-                                Tidak ada data lokasi pada periode ini.
+
+                                Tidak ada data lokasi
+                                yang sesuai dengan filter.
+
                             </td>
+
                         </tr>
 
                     @endforelse
@@ -312,7 +381,7 @@
 
     </div>
 
-    {{-- REKAPITULASI PER STAF --}}
+    {{-- RINGKASAN JAM TERJADWAL PER STAF --}}
     <div class="panel report-section">
 
         <h2>Ringkasan Jam Terjadwal per Personel</h2>
@@ -324,13 +393,21 @@
                 <thead>
 
                     <tr>
+
                         <th>No</th>
+
                         <th>Kode Staf</th>
+
                         <th>Nama Personel</th>
+
                         <th>Keahlian</th>
+
                         <th>Jumlah Shift</th>
+
                         <th>Total Jam</th>
+
                         <th>Lokasi Penempatan</th>
+
                     </tr>
 
                 </thead>
@@ -341,34 +418,59 @@
 
                         <tr>
 
-                            <td>{{ $loop->iteration }}</td>
+                            <td>
+
+                                {{ $loop->iteration }}
+
+                            </td>
 
                             <td>
+
                                 {{ $row['staff']?->code ?? '-' }}
+
                             </td>
 
                             <td>
+
                                 <b>
+
                                     {{ $row['staff']?->name ?? '-' }}
+
                                 </b>
+
                             </td>
 
                             <td>
+
                                 {{ $row['staff']?->skill ?? '-' }}
+
                             </td>
 
                             <td>
+
                                 {{ $row['shift_count'] }}
+
                             </td>
 
                             <td>
+
                                 <b>
-                                    {{ number_format($row['total_hours'], 2, ',', '.') }} jam
+
+                                    {{ number_format(
+                                        $row['total_hours'],
+                                        2,
+                                        ',',
+                                        '.'
+                                    ) }} jam
+
                                 </b>
+
                             </td>
 
                             <td>
+
                                 {{ $row['locations'] ?: '-' }}
+
                             </td>
 
                         </tr>
@@ -376,10 +478,14 @@
                     @empty
 
                         <tr>
+
                             <td colspan="7" class="empty">
+
                                 Tidak ada data penugasan
-                                pada periode laporan ini.
+                                yang sesuai dengan filter laporan.
+
                             </td>
+
                         </tr>
 
                     @endforelse
@@ -392,7 +498,7 @@
 
     </div>
 
-    {{-- RINCIAN PENUGASAN --}}
+    {{-- RINCIAN HARIAN PENUGASAN --}}
     <div class="panel report-section">
 
         <h2>Rincian Harian Penugasan</h2>
@@ -404,14 +510,23 @@
                 <thead>
 
                     <tr>
+
                         <th>No</th>
+
                         <th>Tanggal</th>
+
                         <th>Lokasi Kerja</th>
+
                         <th>Shift</th>
+
                         <th>Jam Kerja</th>
+
                         <th>Personel</th>
+
                         <th>Durasi</th>
+
                         <th>Status</th>
+
                     </tr>
 
                 </thead>
@@ -422,32 +537,54 @@
 
                         <tr>
 
-                            <td>{{ $loop->iteration }}</td>
+                            <td>
+
+                                {{ $loop->iteration }}
+
+                            </td>
 
                             <td>
+
                                 {{ $item->schedule_date->format('d-m-Y') }}
+
                             </td>
 
                             <td>
+
                                 {{ $item->location?->name ?? '-' }}
+
                             </td>
 
                             <td>
+
                                 {{ $item->shift?->name ?? '-' }}
+
                             </td>
 
                             <td>
 
                                 @if ($item->shift)
 
-                                    {{ substr($item->shift->start_time, 0, 5) }}
+                                    {{ substr(
+                                        $item->shift->start_time,
+                                        0,
+                                        5
+                                    ) }}
+
                                     -
-                                    {{ substr($item->shift->end_time, 0, 5) }}
+
+                                    {{ substr(
+                                        $item->shift->end_time,
+                                        0,
+                                        5
+                                    ) }}
 
                                     @if ($item->shift->end_time <= $item->shift->start_time)
 
                                         <small>
+
                                             (Hari berikutnya)
+
                                         </small>
 
                                     @endif
@@ -472,8 +609,12 @@
 
                             <td>
 
-                                {{ number_format($durationHours[$item->id] ?? 0, 2, ',', '.') }}
-                                jam
+                                {{ number_format(
+                                    $durationHours[$item->id] ?? 0,
+                                    2,
+                                    ',',
+                                    '.'
+                                ) }} jam
 
                             </td>
 
@@ -488,9 +629,14 @@
                     @empty
 
                         <tr>
+
                             <td colspan="8" class="empty">
-                                Tidak ada rincian penugasan.
+
+                                Tidak ada rincian penugasan
+                                yang sesuai dengan filter.
+
                             </td>
+
                         </tr>
 
                     @endforelse
@@ -507,23 +653,33 @@
     <div class="report-footer">
 
         <p>
+
             Dicetak oleh:
+
             <b>{{ auth()->user()->name }}</b>
+
         </p>
 
         <p>
+
             Waktu pembuatan laporan:
+
             {{ now('Asia/Jakarta')->format('d-m-Y H:i:s') }} WIB
+
         </p>
 
         <p>
+
             Catatan: total jam merupakan akumulasi durasi
             penugasan terjadwal, bukan data kehadiran aktual.
+
         </p>
 
         <p>
+
             Dokumen dihasilkan melalui Sistem AKU StaffOps
             — PT Artha Kembar Utama.
+
         </p>
 
     </div>

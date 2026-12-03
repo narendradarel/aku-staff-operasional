@@ -7,6 +7,7 @@ use App\Models\WorkLocation;
 use App\Services\ShiftDurationService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\View\View;
 
 class ReportController extends Controller
@@ -16,10 +17,10 @@ class ReportController extends Controller
         ShiftDurationService $durationService
     ): array
     {
-        // Memastikan hanya admin yang dapat melihat laporan
+        // Membatasi akses laporan hanya untuk admin
         abort_unless($request->user()?->role === 'admin', 403);
 
-        // Validasi filter laporan
+        // Validasi filter dan pencarian
         $filters = Validator::make([
             'start_date' => $request->query(
                 'start_date',
@@ -31,8 +32,12 @@ class ReportController extends Controller
             ),
             'location_id' => $request->query('location_id'),
             'status' => $request->query('status', 'published'),
+            'q' => $request->query('q'),
         ], [
-            'start_date' => ['required', 'date_format:Y-m-d'],
+            'start_date' => [
+                'required',
+                'date_format:Y-m-d'
+            ],
             'end_date' => [
                 'required',
                 'date_format:Y-m-d',
@@ -43,15 +48,24 @@ class ReportController extends Controller
                 'integer',
                 'exists:work_locations,id'
             ],
-            'status' => ['required', 'in:published,draft,all'],
+            'status' => [
+                'required',
+                'in:published,draft,all'
+            ],
+            'q' => [
+                'nullable',
+                'string',
+                'max:100'
+            ],
         ])->validate();
 
         $startDate = $filters['start_date'];
         $endDate = $filters['end_date'];
         $locationId = $filters['location_id'] ?? '';
         $status = $filters['status'];
+        $q = trim($filters['q'] ?? '');
 
-        // Mengambil data penugasan berdasarkan filter
+        // Mengambil penugasan berdasarkan filter
         $assignments = ScheduleAssignment::with([
             'location',
             'shift',
@@ -62,6 +76,8 @@ class ReportController extends Controller
                 $startDate,
                 $endDate
             ])
+
+            // Filter lokasi
             ->when(
                 $locationId !== '',
                 fn ($query) => $query->where(
@@ -69,17 +85,35 @@ class ReportController extends Controller
                     $locationId
                 )
             )
+
+            // Filter status
             ->when(
                 $status !== 'all',
-                fn ($query) => $query->where('status', $status),
+                fn ($query) => $query->where(
+                    'status',
+                    $status
+                ),
                 fn ($query) => $query->whereIn(
                     'status',
                     ['draft', 'published']
                 )
             )
+
+            // Pencarian nama atau kode staf
+            ->when($q !== '', function ($query) use ($q) {
+                $query->whereHas('staff', function ($staffQuery) use ($q) {
+                    $staffQuery->where(function ($search) use ($q) {
+                        $search
+                            ->where('name', 'like', '%' . $q . '%')
+                            ->orWhere('code', 'like', '%' . $q . '%');
+                    });
+                });
+            })
+
             ->orderBy('schedule_date')
             ->orderBy('location_id')
             ->orderBy('shift_id')
+            ->orderBy('id')
             ->get();
 
         // Menghitung durasi setiap penugasan
@@ -91,20 +125,23 @@ class ReportController extends Controller
                 : 0;
         }
 
-        // Menghitung total penugasan dan jam kerja
+        // Menghitung ringkasan seluruh hasil filter
         $totalShifts = $assignments->count();
         $totalHours = array_sum($durationHours);
 
-        // Rekapitulasi beban kerja per staf
+        // Rekapitulasi beban kerja setiap staf
         $staffSummary = $assignments
             ->groupBy('staff_id')
             ->map(function ($rows) use ($durationHours) {
                 return [
                     'staff' => $rows->first()->staff,
+
                     'shift_count' => $rows->count(),
+
                     'total_hours' => $rows->sum(
                         fn ($row) => $durationHours[$row->id]
                     ),
+
                     'locations' => $rows
                         ->pluck('location.name')
                         ->filter()
@@ -112,7 +149,11 @@ class ReportController extends Controller
                         ->implode(', '),
                 ];
             })
-            ->sortByDesc('shift_count')
+            ->sortBy([
+                ['shift_count', 'desc'],
+                ['staff.name', 'asc'],
+                ['staff.id', 'asc'],
+            ])
             ->values();
 
         // Rekapitulasi berdasarkan lokasi kerja
@@ -121,10 +162,13 @@ class ReportController extends Controller
             ->map(function ($rows) use ($durationHours) {
                 return [
                     'location' => $rows->first()->location,
+
                     'shift_count' => $rows->count(),
+
                     'total_hours' => $rows->sum(
                         fn ($row) => $durationHours[$row->id]
                     ),
+
                     'unique_staff' => $rows
                         ->pluck('staff_id')
                         ->unique()
@@ -133,7 +177,7 @@ class ReportController extends Controller
             })
             ->values();
 
-        // Daftar lokasi untuk filter laporan
+        // Mengambil daftar lokasi
         $locations = WorkLocation::orderBy('name')->get();
 
         $selectedLocation = $locationId !== ''
@@ -145,6 +189,7 @@ class ReportController extends Controller
             'endDate',
             'locationId',
             'status',
+            'q',
             'assignments',
             'durationHours',
             'totalShifts',
@@ -156,19 +201,61 @@ class ReportController extends Controller
         );
     }
 
-    // Menampilkan halaman laporan
+    // Menampilkan laporan dengan pagination
     public function index(
         Request $request,
         ShiftDurationService $durationService
     ): View
     {
-        return view(
-            'reports.index',
-            $this->buildReportData($request, $durationService)
+        $data = $this->buildReportData(
+            $request,
+            $durationService
         );
+
+        $perPage = 10;
+
+        $staffSummary = $data['staffSummary'];
+
+        $lastPage = max(
+            1,
+            (int) ceil($staffSummary->count() / $perPage)
+        );
+
+        $currentPage = min(
+            $lastPage,
+            max(
+                1,
+                LengthAwarePaginator::resolveCurrentPage(
+                    'staff_page'
+                )
+            )
+        );
+
+        // Pagination khusus tabel rekapitulasi staf
+        $staffPage = new LengthAwarePaginator(
+            $staffSummary
+                ->forPage($currentPage, $perPage)
+                ->values(),
+
+            $staffSummary->count(),
+
+            $perPage,
+
+            $currentPage,
+
+            [
+                'path' => $request->url(),
+                'pageName' => 'staff_page',
+                'query' => $request->except('staff_page'),
+            ]
+        );
+
+        $data['staffPage'] = $staffPage;
+
+        return view('reports.index', $data);
     }
 
-    // Menampilkan halaman cetak laporan
+    // Mencetak seluruh hasil filter tanpa pagination
     public function print(
         Request $request,
         ShiftDurationService $durationService
@@ -176,7 +263,10 @@ class ReportController extends Controller
     {
         return view(
             'reports.print',
-            $this->buildReportData($request, $durationService)
+            $this->buildReportData(
+                $request,
+                $durationService
+            )
         );
     }
 }
