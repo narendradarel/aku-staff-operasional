@@ -39,27 +39,35 @@
                 <tbody>
                     @forelse($staff as $person)
                         @php($row = $availability->get($person->id))
+                        @php($personBookings = $booked->get($person->id, collect()))
                         <tr>
                             <td>
                                 <b>{{ $person->name }}</b>
                                 <small class="sub">{{ $person->code }}</small>
                             </td>
                             <td>
-                                <select name="records[{{ $person->id }}][status]">
-                                    @foreach([
-                                        'unknown' => 'Belum Dilaporkan',
-                                        'available' => 'Tersedia',
-                                        'leave' => 'Izin/Cuti',
-                                        'unavailable' => 'Berhalangan'
-                                    ] as $value => $label)
-                                        <option value="{{ $value }}" @selected(old("records.{$person->id}.status", $row?->status ?? 'unknown') === $value)>
-                                            {{ $label }}
-                                        </option>
-                                    @endforeach
-                                </select>
+                                @if($personBookings->isNotEmpty())
+                                    <span class="pill scheduled">Sudah Terjadwal</span>
+                                    <span class="sub">Status aktual: staf memiliki jadwal aktif.</span>
+                                    <input type="hidden" name="records[{{ $person->id }}][status]"
+                                        value="{{ old("records.{$person->id}.status", $row?->status ?? 'available') }}">
+                                @else
+                                    <select name="records[{{ $person->id }}][status]">
+                                        @foreach([
+                                            'unknown' => 'Belum Dilaporkan',
+                                            'available' => 'Tersedia',
+                                            'leave' => 'Izin/Cuti',
+                                            'unavailable' => 'Berhalangan'
+                                        ] as $value => $label)
+                                            <option value="{{ $value }}" @selected(old("records.{$person->id}.status", $row?->status ?? 'unknown') === $value)>
+                                                {{ $label }}
+                                            </option>
+                                        @endforeach
+                                    </select>
+                                @endif
                             </td>
                             <td>
-                                @forelse($booked->get($person->id, collect()) as $item)
+                                @forelse($personBookings as $item)
                                     <div>
                                         <span class="pill {{ $item->status }}">{{ $item->shift->name }}</span>
                                         {{ substr($item->shift->start_time, 0, 5) }}–{{ substr($item->shift->end_time, 0, 5) }} · {{ $item->location->name }}

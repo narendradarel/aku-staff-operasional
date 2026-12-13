@@ -15,14 +15,24 @@
     </div>
 </div>
 
-@if(session('shortages'))
+@if($shortageSlots)
     <div class="alert warn">
         <strong>Peringatan Kekurangan Personel:</strong>
         <ul>
-            @foreach(session('shortages') as $msg)
-                <li>{{ $msg }}</li>
+            @foreach($shortageSlots as $slot)
+                <li>
+                    <span>{{ $slot['date'] }} · {{ $slot['location'] }} ({{ $slot['shift'] }}): kurang {{ $slot['shortage'] }} dari {{ $slot['required'] }} personel.</span>
+                    @if($selectedBatch)
+                        <button type="button" class="btn small primary" onclick="openAssignModal(@js($slot))">＋ Assign Staf</button>
+                    @endif
+                </li>
             @endforeach
         </ul>
+    </div>
+@elseif(session('shortages'))
+    <div class="alert warn">
+        <strong>Peringatan Kekurangan Personel:</strong>
+        <ul>@foreach(session('shortages') as $msg)<li>{{ $msg }}</li>@endforeach</ul>
     </div>
 @endif
 
@@ -50,7 +60,15 @@
     </div>
 
     <div class="panel">
-        <h2>Daftar Batch Jadwal</h2>
+        <div class="panel-head batch-list-heading">
+            <div>
+                <h2>Daftar Batch Jadwal</h2>
+                <p class="muted small">Pilih batch untuk memuat detail jadwal di bawah.</p>
+            </div>
+            @if($selectedBatch)
+                <span class="selection-hint">✓ Batch aktif: <b>{{ $selectedBatch->title }}</b></span>
+            @endif
+        </div>
         <div class="table-wrap">
             <table>
                 <thead>
@@ -67,13 +85,20 @@
                             <td>
                                 <b>{{ $b->title }}</b>
                                 <span class="sub">{{ $b->assignments_count }} penugasan</span>
+                                @if($selectedBatch?->id === $b->id)
+                                    <span class="sub selected-row-label">Sedang dibuka di bawah</span>
+                                @endif
                             </td>
                             <td>{{ $b->start_date->format('d M Y') }} – {{ $b->end_date->format('d M Y') }}</td>
                             <td><span class="pill {{ $b->status }}">{{ strtoupper($b->status) }}</span></td>
                             <td>
-                                <a href="{{ route('schedules.index', ['batch_id' => $b->id]) }}" class="btn small {{ $selectedBatch?->id === $b->id ? 'primary' : '' }}">
-                                    Buka
-                                </a>
+                                @if($selectedBatch?->id === $b->id)
+                                    <span class="btn small selected-batch" aria-current="page">✓ Sedang Dibuka</span>
+                                @else
+                                    <a href="{{ route('schedules.index', ['batch_id' => $b->id]) }}" class="btn small">
+                                        Buka Batch →
+                                    </a>
+                                @endif
                             </td>
                         </tr>
                     @empty
@@ -93,11 +118,13 @@
     <div class="panel">
         <div class="panel-head">
             <div>
+                <p class="eyebrow batch-detail-label">BATCH AKTIF · DETAIL YANG SEDANG DITAMPILKAN</p>
                 <h2>{{ $selectedBatch->title }} <span class="pill {{ $selectedBatch->status }}">{{ strtoupper($selectedBatch->status) }}</span></h2>
                 <p class="muted small">
                     Periode {{ $selectedBatch->start_date->format('d M Y') }} s.d. {{ $selectedBatch->end_date->format('d M Y') }}
                     · Terisi {{ $filledCount }} dari {{ $requiredTotal }} kebutuhan slot ({{ $percent }}%)
                 </p>
+                <p class="batch-context-note">Semua filter, slot kosong, dan aksi penempatan di bawah berlaku untuk batch ini.</p>
             </div>
             <div class="actions">
                 @if($selectedBatch->status === 'draft')
@@ -147,28 +174,49 @@
                     </tr>
                 </thead>
                 <tbody>
-                    @forelse($assignments as $item)
+                    @forelse($scheduleSlots as $slot)
+                        @php
+                            $rowSlot = collect($slot)->except('assignments')->all();
+                            $item = $slot['assignments']->first() ?? (object) [
+                                'shift' => (object) ['start_time' => $slot['start_time'], 'end_time' => $slot['end_time']],
+                            ];
+                        @endphp
                         <tr>
-                            <td><b>{{ $item->schedule_date->format('Y-m-d') }}</b></td>
-                            <td>{{ $item->location->name }}</td>
+                            <td><b>{{ $slot['date'] }}</b></td>
+                            <td>{{ $slot['location'] }}</td>
                             <td>
-                                {{ $item->shift->name }}
+                                {{ $slot['shift'] }}
                                 <span class="sub">{{ substr($item->shift->start_time, 0, 5) }}–{{ substr($item->shift->end_time, 0, 5) }}</span>
                             </td>
                             <td>
-                                <b>{{ $item->staff->name }}</b>
-                                <span class="sub">{{ $item->staff->code }}</span>
+                                <b class="slot-count {{ $slot['shortage'] > 0 ? 'red' : '' }}">{{ $slot['assigned'] }}/{{ $slot['required'] }} terisi</b>
+                                @forelse($slot['assignments'] as $item)
+                                    <span class="sub">{{ $item->staff->name }} ({{ $item->staff->code }})</span>
+                                @empty
+                                    <span class="sub">Belum ada staf</span>
+                                @endforelse
                             </td>
-                            <td>{{ $item->notes ?? '-' }}</td>
                             <td>
+                                @forelse($slot['assignments'] as $item)
+                                    <span class="sub">{{ $item->notes ?: '-' }}</span>
+                                @empty
+                                    -
+                                @endforelse
+                            </td>
+                            <td>
+                                @if($slot['shortage'] > 0)
+                                    <button type="button" class="btn small primary" onclick="openAssignModal(@js($rowSlot))">＋ Assign Staf</button>
+                                @endif
+                                @if($slot['assignments']->isNotEmpty())
                                 <button type="button" class="btn small"
                                     onclick="openEditModal({{ $item->id }}, {{ $item->staff_id }}, @js($item->notes ?? ''))">
                                     Ganti Staf
                                 </button>
+                                @endif
                             </td>
                         </tr>
                     @empty
-                        <tr><td colspan="6" class="empty">Belum ada penugasan pada filter ini. Pastikan ketersediaan staf sudah diisi di menu Ketersediaan Harian.</td></tr>
+                        <tr><td colspan="6" class="empty">Belum ada slot kebutuhan pada filter ini.</td></tr>
                     @endforelse
                 </tbody>
             </table>
@@ -200,7 +248,61 @@
         </form>
     </dialog>
 
+    <dialog id="assignStaffDialog" class="dialog assign-dialog">
+        <div class="dialog-head">
+            <h3>Assign Staf Manual</h3>
+            <button type="button" class="btn small subtle" onclick="document.getElementById('assignStaffDialog').close()">&times;</button>
+        </div>
+        <div id="assignContext" class="assign-context"></div>
+        <form method="POST" action="{{ route('schedules.batches.assign', $selectedBatch) }}">
+            @csrf
+            <input type="hidden" name="schedule_date" id="assign_date">
+            <input type="hidden" name="location_id" id="assign_location_id">
+            <input type="hidden" name="shift_id" id="assign_shift_id">
+            <label for="assign_staff_id">Kandidat Staf</label>
+            <select id="assign_staff_id" name="staff_id" required></select>
+            <p class="muted small">Staf dengan jadwal bentrok dinonaktifkan. Staf Izin/Cuti tetap dapat dipilih setelah admin meninjau alasannya.</p>
+            <label for="assign_notes">Catatan Penempatan</label>
+            <input id="assign_notes" type="text" name="notes" placeholder="Alasan penempatan manual (opsional)">
+            <div class="actions top-gap">
+                <button type="submit" class="btn primary">Simpan Penempatan</button>
+                <button type="button" class="btn subtle" onclick="document.getElementById('assignStaffDialog').close()">Batal</button>
+            </div>
+        </form>
+    </dialog>
+
     <script>
+        const candidateSlots = @js($candidateSlots);
+        const statusLabels = {
+            available: 'Tersedia',
+            leave: 'Izin/Cuti',
+            unavailable: 'Tidak tersedia',
+            unknown: 'Belum diisi',
+        };
+
+        function openAssignModal(slot) {
+            const key = `${slot.date}-${slot.location_id}-${slot.shift_id}`;
+            document.getElementById('assign_date').value = slot.date;
+            document.getElementById('assign_location_id').value = slot.location_id;
+            document.getElementById('assign_shift_id').value = slot.shift_id;
+            document.getElementById('assignContext').innerHTML = `
+                <b>${slot.date} · ${slot.location}</b>
+                <span>${slot.shift} (${slot.start_time}–${slot.end_time})</span>
+                <strong>Sisa kekurangan: ${slot.shortage} staf</strong>`;
+
+            const select = document.getElementById('assign_staff_id');
+            select.innerHTML = '';
+            (candidateSlots[key] || []).forEach((staff) => {
+                const option = document.createElement('option');
+                const reason = staff.note ? ` · ${staff.note}` : '';
+                option.value = staff.id;
+                option.textContent = `${staff.code} — ${staff.name} · ${statusLabels[staff.status] || staff.status}${reason}${staff.conflict ? ' · BENTROK JADWAL' : ''}`;
+                option.disabled = staff.conflict;
+                select.appendChild(option);
+            });
+            document.getElementById('assignStaffDialog').showModal();
+        }
+
         function openEditModal(assignmentId, staffId, notes) {
             const form = document.getElementById('editAssignmentForm');
             form.action = '{{ route('schedules.assignments.update', ['assignment' => '__ID__']) }}'.replace('__ID__', assignmentId);

@@ -277,6 +277,8 @@ class SchedulingWorkflowTest extends TestCase
         $this->get(route('availability.index', ['date' => $date]))
             ->assertOk()
             ->assertViewHas('booked', fn ($bookings) => $bookings->has($staff->id))
+            ->assertSee('Sudah Terjadwal')
+            ->assertSee($location->name)
             ->assertSee($shift->name);
 
         // 7. Portal hanya menampilkan jadwal staf login
@@ -606,6 +608,149 @@ class SchedulingWorkflowTest extends TestCase
 
         $assignment = ScheduleBatch::where('title', 'Batch sore')->sole()->assignments()->sole();
         $this->assertSame($second->id, $assignment->staff_id);
+    }
+
+    public function test_manual_assignment_modal_data_and_leave_candidate(): void
+    {
+        $admin = $this->createAdmin();
+        $available = $this->createStaff('STF-MANUAL-001', 'Staf Tersedia');
+        $onLeave = $this->createStaff('STF-MANUAL-002', 'Staf Izin');
+        $conflicting = $this->createStaff('STF-MANUAL-003', 'Staf Bentrok');
+        $date = today()->toDateString();
+
+        $location = WorkLocation::create(['name' => 'Gedung Manual A']);
+        $shift = Shift::create([
+            'name' => 'Shift Manual Pagi',
+            'start_time' => '07:00:00',
+            'end_time' => '15:00:00',
+        ]);
+
+        Availability::create(['staff_id' => $available->id, 'date' => $date, 'status' => 'available', 'updated_by' => $admin->id]);
+        Availability::create([
+            'staff_id' => $onLeave->id,
+            'date' => $date,
+            'status' => 'leave',
+            'notes' => 'Izin keluarga',
+            'updated_by' => $admin->id,
+        ]);
+        Availability::create(['staff_id' => $conflicting->id, 'date' => $date, 'status' => 'available', 'updated_by' => $admin->id]);
+
+        $existingBatch = ScheduleBatch::create([
+            'title' => 'Batch Jadwal Bentrok',
+            'start_date' => $date,
+            'end_date' => $date,
+            'status' => 'draft',
+        ]);
+        $existingBatch->assignments()->create([
+            'schedule_date' => $date,
+            'location_id' => $location->id,
+            'shift_id' => $shift->id,
+            'staff_id' => $conflicting->id,
+            'status' => 'draft',
+        ]);
+
+        ShiftRequirement::create([
+            'location_id' => $location->id,
+            'shift_id' => $shift->id,
+            'required_count' => 3,
+        ]);
+
+        $this->actingAs($admin)
+            ->post(route('schedules.batches.store'), [
+                'title' => 'Batch Manual',
+                'start_date' => $date,
+                'end_date' => $date,
+            ])
+            ->assertRedirect();
+
+        $batch = ScheduleBatch::where('title', 'Batch Manual')->sole();
+
+        $this->actingAs($admin)
+            ->get(route('schedules.index', ['batch_id' => $batch->id]))
+            ->assertViewHas('shortageSlots', fn ($slots) => count($slots) === 1 && $slots[0]['shortage'] === 2)
+            ->assertViewHas('candidateSlots', function ($slots) use ($date, $location, $shift, $onLeave, $conflicting) {
+                $candidates = $slots["{$date}-{$location->id}-{$shift->id}"];
+                $leave = collect($candidates)->firstWhere('id', $onLeave->id);
+                $blocked = collect($candidates)->firstWhere('id', $conflicting->id);
+
+                return $leave['status'] === 'leave'
+                    && $leave['note'] === 'Izin keluarga'
+                    && $leave['conflict'] === false
+                    && $blocked['conflict'] === true;
+            });
+
+        $this->actingAs($admin)
+            ->post(route('schedules.batches.assign', $batch), [
+                'schedule_date' => $date,
+                'location_id' => $location->id,
+                'shift_id' => $shift->id,
+                'staff_id' => $onLeave->id,
+                'notes' => 'Penempatan manual setelah tinjauan admin',
+            ])
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('schedule_assignments', [
+            'batch_id' => $batch->id,
+            'staff_id' => $onLeave->id,
+            'notes' => 'Penempatan manual setelah tinjauan admin',
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('availability.index', ['date' => $date]))
+            ->assertOk()
+            ->assertSee('Sudah Terjadwal')
+            ->assertSee($onLeave->name)
+            ->assertSee($location->name)
+            ->assertSee($shift->name);
+
+        $this->actingAs($admin)
+            ->post(route('schedules.batches.assign', $batch), [
+                'schedule_date' => $date,
+                'location_id' => $location->id,
+                'shift_id' => $shift->id,
+                'staff_id' => $conflicting->id,
+            ])
+            ->assertSessionHasErrors('staff_id');
+    }
+
+    public function test_empty_requirement_slot_is_rendered_after_generation(): void
+    {
+        $admin = $this->createAdmin();
+        $this->createStaff('STF-EMPTY-001', 'Staf Belum Tersedia');
+        $date = today()->toDateString();
+        $location = WorkLocation::create(['name' => 'Gedung Slot Kosong']);
+        $shift = Shift::create([
+            'name' => 'Shift Slot Kosong',
+            'start_time' => '07:00:00',
+            'end_time' => '15:00:00',
+        ]);
+        ShiftRequirement::create([
+            'location_id' => $location->id,
+            'shift_id' => $shift->id,
+            'required_count' => 3,
+        ]);
+
+        $this->actingAs($admin)
+            ->post(route('schedules.batches.store'), [
+                'title' => 'Batch Slot Kosong',
+                'start_date' => $date,
+                'end_date' => $date,
+            ])
+            ->assertRedirect();
+
+        $batch = ScheduleBatch::where('title', 'Batch Slot Kosong')->sole();
+
+        $this->actingAs($admin)
+            ->get(route('schedules.index', ['batch_id' => $batch->id]))
+            ->assertViewHas('scheduleSlots', fn ($slots) => count($slots) === 1
+                && $slots[0]['assigned'] === 0
+                && $slots[0]['shortage'] === 3)
+            ->assertSee('BATCH AKTIF')
+            ->assertSee('Sedang Dibuka')
+            ->assertSee('Batch aktif')
+            ->assertSee('0/3 terisi')
+            ->assertSee('Assign Staf');
     }
 
     // ==================================================

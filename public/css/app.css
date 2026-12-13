@@ -271,6 +271,42 @@ h3 {
     margin: 0 0 12px
 }
 
+.batch-list-heading {
+    align-items: flex-start;
+    margin-bottom: 12px
+}
+
+.selection-hint {
+    padding: 8px 11px;
+    border: 1px solid #cfe0fb;
+    border-radius: 8px;
+    background: #f2f7ff;
+    color: #2857a6;
+    font-size: 11px
+}
+
+.selected-row-label {
+    color: #2857a6;
+    font-weight: 700
+}
+
+.selected-batch {
+    background: #e8efff;
+    border-color: #cfe0fb;
+    color: #2857a6;
+    cursor: default
+}
+
+.batch-detail-label {
+    margin-bottom: 7px !important
+}
+
+.batch-context-note {
+    margin: -3px 0 0;
+    color: #5e7390;
+    font-size: 11px
+}
+
 .stat-grid {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -478,6 +514,11 @@ td b {
     color: #9e6712
 }
 
+.pill.scheduled {
+    background: #e8efff;
+    color: #2857a6
+}
+
 .pill.cancelled {
     background: #edf0f4;
     color: #758195
@@ -681,6 +722,39 @@ input[type=checkbox] {
 
 .dialog-head h3 {
     margin: 0
+}
+
+.assign-dialog {
+    width: min(590px, calc(100% - 30px))
+}
+
+.assign-context {
+    display: grid;
+    gap: 3px;
+    margin: 16px 0 12px;
+    padding: 13px;
+    border: 1px solid #dce8fa;
+    border-radius: 8px;
+    background: #f4f8ff;
+    color: #2c4c77;
+    font-size: 12px
+}
+
+.assign-context span,
+.assign-context strong {
+    font-size: 11px
+}
+
+.alert.warn li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin: 6px 0
+}
+
+.alert.warn li .btn {
+    flex-shrink: 0
 }
 
 .dialog label {
