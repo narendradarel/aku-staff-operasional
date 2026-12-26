@@ -293,6 +293,18 @@ class ReportController extends Controller
         return view('reports.index', $data);
     }
 
+    // Mengunduh laporan formal dalam format PDF (bukan cetak halaman web)
+    public function pdf(
+        Request $request,
+        ShiftDurationService $durationService
+    ) {
+        $data = $this->buildReportData($request, $durationService);
+
+        return \Barryvdh\DomPDF\Facade\Pdf::loadView('reports.pdf', $data)
+            ->setPaper('a4', 'portrait')
+            ->download("laporan-penjadwalan-{$data['startDate']}-sd-{$data['endDate']}.pdf");
+    }
+
     // Mencetak seluruh hasil filter tanpa pagination
     public function print(
         Request $request,

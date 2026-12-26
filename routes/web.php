@@ -52,6 +52,7 @@ Route::middleware(['auth', 'role:admin'])->group(function () {
 
     // === AREA ROUTE PERAN 4 (Reports) ===
     Route::get('/reports', [ReportController::class, 'index'])->name('reports.index');
+    Route::get('/reports/pdf', [ReportController::class, 'pdf'])->name('reports.pdf');
     Route::get('/reports/print', [ReportController::class, 'print'])->name('reports.print');
 
 });

@@ -15,26 +15,6 @@
     </div>
 </div>
 
-@if($shortageSlots)
-    <div class="alert warn">
-        <strong>Peringatan Kekurangan Personel:</strong>
-        <ul>
-            @foreach($shortageSlots as $slot)
-                <li>
-                    <span>{{ $slot['date'] }} · {{ $slot['location'] }} ({{ $slot['shift'] }}): kurang {{ $slot['shortage'] }} dari {{ $slot['required'] }} personel.</span>
-                    @if($selectedBatch)
-                        <button type="button" class="btn small primary" onclick="openAssignModal(@js($slot))">＋ Assign Staf</button>
-                    @endif
-                </li>
-            @endforeach
-        </ul>
-    </div>
-@elseif(session('shortages'))
-    <div class="alert warn">
-        <strong>Peringatan Kekurangan Personel:</strong>
-        <ul>@foreach(session('shortages') as $msg)<li>{{ $msg }}</li>@endforeach</ul>
-    </div>
-@endif
 
 <div class="two-col">
     <div class="panel">
@@ -144,6 +124,23 @@
             <div style="width: {{ $percent }}%"></div>
         </div>
 
+        {{-- Peringatan kontekstual: dihitung ulang setiap render, hilang otomatis saat kebutuhan terpenuhi --}}
+        @if($shortageSlots)
+            <div class="alert warn">
+                <strong>Kekurangan personel: {{ collect($shortageSlots)->sum('shortage') }} posisi di {{ count($shortageSlots) }} slot belum terisi.</strong>
+                <ul>
+                    @foreach($shortageSlots as $slot)
+                        <li>
+                            <span>{{ $slot['date'] }} · {{ $slot['location'] }} ({{ $slot['shift'] }}): kurang {{ $slot['shortage'] }} dari {{ $slot['required'] }} personel.</span>
+                            <button type="button" class="btn small primary" onclick="openAssignModal(@js($slot))">＋ Assign Staf</button>
+                        </li>
+                    @endforeach
+                </ul>
+            </div>
+        @elseif($scheduleSlots)
+            <div class="alert success">Seluruh kebutuhan personel pada tampilan ini sudah terpenuhi.</div>
+        @endif
+
         <form method="GET" action="{{ route('schedules.index') }}" class="filters">
             <input type="hidden" name="batch_id" value="{{ $selectedBatch->id }}">
             <label class="inline">Tanggal <input type="date" name="date" value="{{ $filterDate }}"></label>
@@ -181,7 +178,7 @@
                                 'shift' => (object) ['start_time' => $slot['start_time'], 'end_time' => $slot['end_time']],
                             ];
                         @endphp
-                        <tr>
+                        <tr class="{{ $slot['assigned'] === 0 ? 'slot-empty' : ($slot['shortage'] > 0 ? 'slot-partial' : 'slot-ok') }}">
                             <td><b>{{ $slot['date'] }}</b></td>
                             <td>{{ $slot['location'] }}</td>
                             <td>
@@ -189,11 +186,11 @@
                                 <span class="sub">{{ substr($item->shift->start_time, 0, 5) }}–{{ substr($item->shift->end_time, 0, 5) }}</span>
                             </td>
                             <td>
-                                <b class="slot-count {{ $slot['shortage'] > 0 ? 'red' : '' }}">{{ $slot['assigned'] }}/{{ $slot['required'] }} terisi</b>
+                                <span class="pill {{ $slot['shortage'] > 0 ? 'shortage' : 'complete' }}">{{ $slot['assigned'] }}/{{ $slot['required'] }} terisi{{ $slot['shortage'] > 0 ? ' · kurang '.$slot['shortage'] : '' }}</span>
                                 @forelse($slot['assignments'] as $item)
                                     <span class="sub">{{ $item->staff->name }} ({{ $item->staff->code }})</span>
                                 @empty
-                                    <span class="sub">Belum ada staf</span>
+                                    <span class="sub red">Belum ada staf ditempatkan</span>
                                 @endforelse
                             </td>
                             <td>
@@ -259,9 +256,22 @@
             <input type="hidden" name="schedule_date" id="assign_date">
             <input type="hidden" name="location_id" id="assign_location_id">
             <input type="hidden" name="shift_id" id="assign_shift_id">
-            <label for="assign_staff_id">Kandidat Staf</label>
-            <select id="assign_staff_id" name="staff_id" required></select>
-            <p class="muted small">Staf dengan jadwal bentrok dinonaktifkan. Staf Izin/Cuti tetap dapat dipilih setelah admin meninjau alasannya.</p>
+            <div class="modal-filters">
+                <label>Filter status
+                    <select id="assign_status_filter" onchange="renderCandidates()">
+                        <option value="">Semua status</option>
+                        <option value="available">Tersedia</option>
+                        <option value="leave">Izin/Cuti</option>
+                        <option value="unavailable">Berhalangan</option>
+                        <option value="unknown">Belum dilaporkan</option>
+                    </select>
+                </label>
+                <label>Cari nama / kode
+                    <input id="assign_search" type="search" placeholder="Ketik nama atau kode" oninput="renderCandidates()">
+                </label>
+            </div>
+            <div id="assign_candidates" class="candidate-list"></div>
+            <p class="muted small">Staf dengan jadwal bentrok dinonaktifkan. Staf Izin/Cuti tetap dapat dipilih setelah admin meninjau keterangannya; keputusan ada di tangan admin.</p>
             <label for="assign_notes">Catatan Penempatan</label>
             <input id="assign_notes" type="text" name="notes" placeholder="Alasan penempatan manual (opsional)">
             <div class="actions top-gap">
@@ -280,8 +290,36 @@
             unknown: 'Belum diisi',
         };
 
+        let currentSlotKey = null;
+
+        function esc(s) {
+            return String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+        }
+
+        function renderCandidates() {
+            const status = document.getElementById('assign_status_filter').value;
+            const term = document.getElementById('assign_search').value.trim().toLowerCase();
+            const box = document.getElementById('assign_candidates');
+            const rows = (candidateSlots[currentSlotKey] || []).filter(s =>
+                (!status || s.status === status) &&
+                (!term || `${s.name} ${s.code}`.toLowerCase().includes(term)));
+
+            box.innerHTML = rows.length ? rows.map(s => `
+                <label class="candidate ${s.conflict ? 'disabled' : ''}">
+                    <input type="radio" name="staff_id" value="${s.id}" required ${s.conflict ? 'disabled' : ''}>
+                    <span><b>${esc(s.code)} — ${esc(s.name)}</b>
+                        <span class="pill ${esc(s.status)}">${statusLabels[s.status] || esc(s.status)}</span>
+                        ${s.conflict ? '<span class="pill shortage">Bentrok jadwal</span>' : ''}
+                        ${s.note ? `<small>Keterangan: ${esc(s.note)}</small>` : ''}
+                    </span>
+                </label>`).join('') : '<p class="empty">Tidak ada staf yang cocok dengan filter.</p>';
+        }
+
         function openAssignModal(slot) {
             const key = `${slot.date}-${slot.location_id}-${slot.shift_id}`;
+            currentSlotKey = key;
+            document.getElementById('assign_status_filter').value = '';
+            document.getElementById('assign_search').value = '';
             document.getElementById('assign_date').value = slot.date;
             document.getElementById('assign_location_id').value = slot.location_id;
             document.getElementById('assign_shift_id').value = slot.shift_id;
@@ -290,16 +328,7 @@
                 <span>${slot.shift} (${slot.start_time}–${slot.end_time})</span>
                 <strong>Sisa kekurangan: ${slot.shortage} staf</strong>`;
 
-            const select = document.getElementById('assign_staff_id');
-            select.innerHTML = '';
-            (candidateSlots[key] || []).forEach((staff) => {
-                const option = document.createElement('option');
-                const reason = staff.note ? ` · ${staff.note}` : '';
-                option.value = staff.id;
-                option.textContent = `${staff.code} — ${staff.name} · ${statusLabels[staff.status] || staff.status}${reason}${staff.conflict ? ' · BENTROK JADWAL' : ''}`;
-                option.disabled = staff.conflict;
-                select.appendChild(option);
-            });
+            renderCandidates();
             document.getElementById('assignStaffDialog').showModal();
         }
 

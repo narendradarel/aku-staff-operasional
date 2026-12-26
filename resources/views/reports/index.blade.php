@@ -24,18 +24,16 @@
 
     <div class="actions">
 
-        <a href="{{ route('reports.print', [
+        <a href="{{ route('reports.pdf', [
                 'start_date' => $startDate,
                 'end_date' => $endDate,
                 'location_id' => $locationId,
                 'status' => $status,
                 'q' => $q
             ]) }}"
-           target="_blank"
-           rel="noopener"
            class="btn primary">
 
-            Cetak Laporan
+            Unduh Laporan PDF
 
         </a>
 

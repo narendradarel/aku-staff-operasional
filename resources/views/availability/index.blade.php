@@ -13,12 +13,24 @@
 <div class="panel">
     <form method="get" class="filters">
         <label class="inline">Tanggal <input type="date" name="date" value="{{ $date }}" required></label>
+        <label class="inline">Status
+            <select name="status">
+                <option value="">Semua status</option>
+                @foreach(['available' => 'Tersedia', 'scheduled' => 'Sudah Terjadwal', 'leave' => 'Izin/Cuti', 'unavailable' => 'Berhalangan', 'unknown' => 'Belum Dilaporkan'] as $v => $l)
+                    <option value="{{ $v }}" @selected($filterStatus === $v)>{{ $l }}</option>
+                @endforeach
+            </select>
+        </label>
+        <label class="inline">Cari <input type="search" name="q" value="{{ $q }}" placeholder="Nama / kode staf"></label>
         <button class="btn">Tampilkan</button>
+        @if($filterStatus !== '' || $q !== '')
+            <a href="{{ route('availability.index', ['date' => $date]) }}" class="btn subtle">Reset</a>
+        @endif
     </form>
 
 
     <div class="note">
-        Status <b>Tersedia</b> adalah kesediaan pada tanggal terpilih. Jam yang sudah dipesan ditentukan dari jadwal aktif, bukan dari perubahan manual status harian.
+        Status <b>Tersedia</b> berarti staf siap ditugaskan pada tanggal terpilih. Staf yang sudah punya jadwal aktif otomatis ditandai <b>Sudah Terjadwal</b> beserta lokasi dan shiftnya.
     </div>
 
 
@@ -48,7 +60,12 @@
                             <td>
                                 @if($personBookings->isNotEmpty())
                                     <span class="pill scheduled">Sudah Terjadwal</span>
-                                    <span class="sub">Status aktual: staf memiliki jadwal aktif.</span>
+                                    @foreach($personBookings as $b)
+                                        <span class="sub">{{ $b->location->name }} · {{ $b->shift->name }}</span>
+                                    @endforeach
+                                    @if($row && $row->status !== 'available')
+                                        <span class="sub red">Perhatian: status harian tercatat {{ ['leave' => 'Izin/Cuti', 'unavailable' => 'Berhalangan'][$row->status] ?? $row->status }}</span>
+                                    @endif
                                     <input type="hidden" name="records[{{ $person->id }}][status]"
                                         value="{{ old("records.{$person->id}.status", $row?->status ?? 'available') }}">
                                 @else
@@ -86,7 +103,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="4" class="empty">Belum ada staf aktif.</td>
+                            <td colspan="4" class="empty">Tidak ada staf yang sesuai dengan filter.</td>
                         </tr>
                     @endforelse
                 </tbody>

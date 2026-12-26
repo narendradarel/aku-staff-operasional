@@ -278,23 +278,120 @@ h3 {
 
 .selection-hint {
     padding: 8px 11px;
-    border: 1px solid #cfe0fb;
+    border: 1px solid #d9efe3;
     border-radius: 8px;
-    background: #f2f7ff;
-    color: #2857a6;
+    background: #f1faf5;
+    color: #1c7a52;
     font-size: 11px
 }
 
 .selected-row-label {
-    color: #2857a6;
+    color: #1c7a52;
     font-weight: 700
 }
 
+/* Penanda status (bukan tombol): hijau, tanpa border/hover agar tidak tampak dapat diklik */
 .selected-batch {
-    background: #e8efff;
-    border-color: #cfe0fb;
-    color: #2857a6;
-    cursor: default
+    background: #e6f6ed;
+    border-color: transparent;
+    color: #188151;
+    cursor: default;
+    pointer-events: none
+}
+
+.slot-empty td {
+    background: #fff8f8
+}
+
+.slot-empty td:first-child {
+    box-shadow: inset 3px 0 0 var(--red)
+}
+
+.slot-partial td:first-child {
+    box-shadow: inset 3px 0 0 #e0a43a
+}
+
+.slot-ok td:first-child {
+    box-shadow: inset 3px 0 0 var(--green)
+}
+
+.pill.shortage {
+    background: #fde8ea;
+    color: #bd3a48
+}
+
+.pill.complete {
+    background: #e6f6ed;
+    color: #188151
+}
+
+.pill.leave {
+    background: #fff3dd;
+    color: #9e6712
+}
+
+.pill.unavailable {
+    background: #fde8ea;
+    color: #bd3a48
+}
+
+.pill.available {
+    background: #e6f6ed;
+    color: #188151
+}
+
+.pill.unknown {
+    background: #edf0f4;
+    color: #758195
+}
+
+.modal-filters {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px
+}
+
+.modal-filters label {
+    margin: 10px 0 0
+}
+
+.candidate-list {
+    max-height: 260px;
+    overflow-y: auto;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    margin-top: 10px
+}
+
+.candidate {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+    padding: 9px 12px;
+    margin: 0;
+    border-bottom: 1px solid #f0f3f6;
+    cursor: pointer;
+    font-weight: 400
+}
+
+.candidate:last-child {
+    border-bottom: 0
+}
+
+.candidate input {
+    width: auto !important;
+    min-height: 0 !important;
+    margin-top: 3px
+}
+
+.candidate.disabled {
+    opacity: .5;
+    cursor: not-allowed
+}
+
+.candidate small {
+    display: block;
+    color: var(--muted)
 }
 
 .batch-detail-label {
@@ -515,8 +612,8 @@ td b {
 }
 
 .pill.scheduled {
-    background: #e8efff;
-    color: #2857a6
+    background: #efe9fb;
+    color: #5b3fa8
 }
 
 .pill.cancelled {

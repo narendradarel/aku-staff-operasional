@@ -46,7 +46,7 @@
                         href="{{ route('staff-portal.index') }}">▤ &nbsp; Jadwal Saya</a>
                 @endif
             @endif
-            <div class="sidebar-bottom"><span class="mode-dot"></span> Proyek Skripsi · Laravel
+            <div class="sidebar-bottom"><span class="mode-dot"></span>  
                 <form action="{{ route('logout') }}" method="post">@csrf<button class="logout" type="submit">↪
                         Keluar</button></form>
             </div>

@@ -15,10 +15,20 @@ class AvailabilityController extends Controller
 {
     public function index(Request $request, SchedulingService $scheduler)
     {
-        $date = $request->validate(['date' => ['nullable', 'date_format:Y-m-d']])['date']
-            ?? today()->toDateString();
+        $filters = $request->validate([
+            'date' => ['nullable', 'date_format:Y-m-d'],
+            'status' => ['nullable', Rule::in(['available', 'leave', 'unavailable', 'unknown', 'scheduled'])],
+            'q' => ['nullable', 'string', 'max:100'],
+        ]);
+        $date = $filters['date'] ?? today()->toDateString();
+        $filterStatus = $filters['status'] ?? '';
+        $q = trim($filters['q'] ?? '');
 
-        $staff = Staff::where('is_active', true)->orderBy('name')->get();
+        $staff = Staff::where('is_active', true)
+            ->when($q !== '', fn ($query) => $query->where(fn ($w) => $w
+                ->where('name', 'like', "%{$q}%")
+                ->orWhere('code', 'like', "%{$q}%")))
+            ->orderBy('name')->get();
         $availability = Availability::whereDate('date', $date)->get()->keyBy('staff_id');
 
         $dayStart = CarbonImmutable::parse($date)->startOfDay();
@@ -39,7 +49,19 @@ class AvailabilityController extends Controller
             })
             ->groupBy('staff_id');
 
-        return view('availability.index', compact('date', 'staff', 'availability', 'booked'));
+        if ($filterStatus !== '') {
+            $staff = $staff->filter(function ($person) use ($filterStatus, $booked, $availability) {
+                $isScheduled = $booked->has($person->id);
+                if ($filterStatus === 'scheduled') {
+                    return $isScheduled;
+                }
+
+                return !$isScheduled
+                    && ($availability->get($person->id)?->status ?? 'unknown') === $filterStatus;
+            })->values();
+        }
+
+        return view('availability.index', compact('date', 'staff', 'availability', 'booked', 'filterStatus', 'q'));
     }
 
     public function update(Request $request)
