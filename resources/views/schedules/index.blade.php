@@ -49,7 +49,7 @@
                 <span class="selection-hint">✓ Batch aktif: <b>{{ $selectedBatch->title }}</b></span>
             @endif
         </div>
-        <div class="table-wrap">
+        <div class="table-wrap batch-table">
             <table>
                 <thead>
                     <tr>

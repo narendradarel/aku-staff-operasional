@@ -4,53 +4,82 @@
     <meta charset="utf-8">
     <title>Laporan Penjadwalan Cleaning Service</title>
     <style>
-        @page { margin: 90px 40px 60px 40px; }
-        body { font-family: DejaVu Sans, sans-serif; font-size: 9px; color: #111; }
-        header { position: fixed; top: -70px; left: 0; right: 0; border-bottom: 2px solid #153253; padding-bottom: 6px; }
-        header .org { font-size: 13px; font-weight: bold; color: #153253; }
-        header .sys { font-size: 8px; color: #555; }
-        footer { position: fixed; bottom: -40px; left: 0; right: 0; font-size: 8px; color: #666; border-top: 1px solid #bbb; padding-top: 4px; }
-        footer .page:after { content: "Halaman " counter(page); }
-        h1 { font-size: 15px; text-align: center; margin: 0 0 2px; text-transform: uppercase; }
-        .subtitle { text-align: center; margin-bottom: 12px; color: #444; }
-        h2 { font-size: 11px; margin: 16px 0 6px; color: #153253; border-bottom: 1px solid #999; padding-bottom: 2px; }
+        @page { margin: 91pt 36pt 49pt; }
+        body { font-family: DejaVu Sans, sans-serif; font-size: 9px; color: #233b37; }
+        header { position: fixed; top: -72pt; left: 0; right: 0; border-bottom: 2pt solid #bc8673; padding-bottom: 6pt; }
+        header td { border: 0; padding: 0; vertical-align: middle; }
+        header .logo { width: 50pt; }
+        header img { width: 43pt; height: 43pt; }
+        header .org { font-size: 13px; font-weight: bold; color: #20534d; }
+        header .sys { font-size: 9px; color: #596762; margin-top: 3pt; }
+        footer { position: fixed; bottom: -33pt; left: 0; right: 0; font-size: 8px; color: #596762; border-top: 1px solid #dfdbd0; padding-top: 5pt; }
+        footer .page { float: right; color: #20534d; }
+        footer .page::after { content: "Halaman " counter(page); }
+        .document-title { background: #e7f0ea; border-left: 4pt solid #20534d; padding: 10pt 12pt; margin: 0 0 8pt; }
+        h1 { font-size: 21px; color: #173e39; margin: 0 0 3pt; line-height: 1.2; }
+        .subtitle { font-size: 10px; color: #365950; }
+        h2 { font-size: 12px; margin: 14pt 0 5pt; color: #20534d; background: #f2eee6; border-left: 3pt solid #bc8673; padding: 5pt 8pt; page-break-after: avoid; }
         table { width: 100%; border-collapse: collapse; }
-        th, td { border: 1px solid #888; padding: 4px 5px; vertical-align: top; }
-        th { background: #e9edf3; text-align: left; font-size: 8.5px; }
+        th, td { border: 1px solid #dfdbd0; padding: 5px 6px; vertical-align: top; }
+        th { background: #20534d; color: #fff; text-align: left; font-size: 9px; }
         thead { display: table-header-group; }
         tr { page-break-inside: avoid; }
+        .data tbody tr:nth-child(even) { background: #f7f4ee; }
         td.num, th.num { text-align: right; }
         td.c, th.c { text-align: center; }
-        table.meta td { border: 0; padding: 1px 4px; }
-        table.kpi td { text-align: center; padding: 7px; }
-        table.kpi .v { font-size: 16px; font-weight: bold; }
-        .note { margin-top: 10px; font-size: 8px; color: #444; }
-        .warn { border: 1px solid #c9a24b; background: #fff7e0; padding: 5px 7px; margin-bottom: 8px; }
-        .sign { margin-top: 28px; width: 100%; page-break-inside: avoid; }
+        td.nowrap { white-space: nowrap; }
+        table.meta td { width: 50%; border: 1px solid #dfdbd0; background: #fffdf9; padding: 4pt 8pt; }
+        .meta-label { display: block; color: #596762; font-size: 8px; margin-bottom: 2pt; }
+        table.kpi { border-collapse: separate; border-spacing: 4pt 0; table-layout: fixed; }
+        table.kpi td { width: 25%; text-align: left; padding: 6pt 8pt; border-top: 2pt solid #bc8673; background: #fffdf9; }
+        table.kpi .v { color: #20534d; font-size: 19px; font-weight: bold; margin-bottom: 2pt; }
+        .status { display: inline-block; padding: 2pt 4pt; background: #f2eee6; }
+        .status.published { background: #e7f0ea; color: #20534d; }
+        .status.draft { background: #fff1d8; color: #795016; }
+        .note { margin-top: 10px; font-size: 8px; color: #596762; }
+        .warn { border-left: 3pt solid #bc8673; background: #fff1d8; padding: 5pt 7pt; margin: 8pt 0; color: #795016; }
+        .sign { margin-top: 16pt; width: 100%; page-break-inside: avoid; }
         .sign td { border: 0; text-align: center; width: 50%; }
+        .sign-line { border-top: 1px solid #b5b2a6; margin: 32pt auto 4pt; width: 130pt; }
     </style>
 </head>
 <body>
 <header>
-    <div class="org">PT ARTHA KEMBAR UTAMA</div>
-    <div class="sys">AKU Shift &mdash; Sistem Monitoring Ketersediaan dan Penjadwalan Shift Cleaning Service</div>
+    <table>
+        <tr>
+            <td class="logo"><img src="{{ $documentLogo }}" alt=""></td>
+            <td>
+                <div class="org">PT ARTHA KEMBAR UTAMA</div>
+                <div class="sys">AKU StaffOps · Penjadwalan Operasional Cleaning Service</div>
+            </td>
+        </tr>
+    </table>
 </header>
 <footer>
-    Dokumen dihasilkan oleh sistem AKU Shift &middot; {{ now('Asia/Jakarta')->format('d-m-Y H:i') }} WIB &middot; <span class="page"></span>
+    <span class="page"></span>
+    AKU StaffOps · Dicetak {{ now('Asia/Jakarta')->format('d-m-Y H:i') }} WIB
 </footer>
 
-<h1>Laporan Penjadwalan Cleaning Service</h1>
-<div class="subtitle">Periode {{ \Carbon\Carbon::parse($startDate)->translatedFormat('d F Y') }} s.d. {{ \Carbon\Carbon::parse($endDate)->translatedFormat('d F Y') }}</div>
+<div class="document-title">
+    <h1>Laporan Penjadwalan Cleaning Service</h1>
+    <div class="subtitle">Periode {{ \Carbon\Carbon::parse($startDate)->translatedFormat('d F Y') }} s.d. {{ \Carbon\Carbon::parse($endDate)->translatedFormat('d F Y') }}</div>
+</div>
 
 <table class="meta">
-    <tr><td style="width:90px">Lokasi</td><td>: {{ $selectedLocation?->name ?? 'Semua Lokasi' }}</td></tr>
-    <tr><td>Status jadwal</td><td>: {{ $status === 'all' ? 'Draft & Published' : ucfirst($status) }}</td></tr>
-    @if($q !== '')<tr><td>Pencarian staf</td><td>: {{ $q }}</td></tr>@endif
-    <tr><td>Dicetak oleh</td><td>: {{ auth()->user()->name }}</td></tr>
+    <tr>
+        <td><span class="meta-label">Lokasi</span>{{ $selectedLocation?->name ?? 'Semua Lokasi' }}</td>
+        <td><span class="meta-label">Status jadwal</span>{{ $status === 'all' ? 'Draft & Published' : ucfirst($status) }}</td>
+    </tr>
+    <tr>
+        <td @if($q === '') colspan="2" @endif><span class="meta-label">Dicetak oleh</span>{{ auth()->user()->name }}</td>
+        @if($q !== '')
+            <td><span class="meta-label">Pencarian staf</span>{{ $q }}</td>
+        @endif
+    </tr>
 </table>
 
 @if($status !== 'published')
-    <div class="warn" style="margin-top:8px">Laporan ini dapat memuat jadwal draft yang belum menjadi penugasan resmi staf.</div>
+    <div class="warn">Laporan ini dapat memuat jadwal draft yang belum menjadi penugasan resmi staf.</div>
 @endif
 
 <h2>A. Ringkasan</h2>
@@ -64,7 +93,7 @@
 </table>
 
 <h2>B. Rekapitulasi per Lokasi Kerja</h2>
-<table>
+<table class="data">
     <thead><tr><th class="c" style="width:25px">No</th><th>Lokasi Kerja</th><th class="num">Total Shift</th><th class="num">Total Jam</th><th class="num">Personel Unik</th></tr></thead>
     <tbody>
     @forelse($locationSummary as $row)
@@ -82,7 +111,7 @@
 </table>
 
 <h2>C. Rekapitulasi Jam Terjadwal per Personel</h2>
-<table>
+<table class="data">
     <thead><tr><th class="c" style="width:25px">No</th><th>Kode</th><th>Nama</th><th class="num">Shift</th><th class="num">Total Jam</th><th>Lokasi Penempatan</th></tr></thead>
     <tbody>
     @forelse($staffSummary as $row)
@@ -101,19 +130,19 @@
 </table>
 
 <h2>D. Rincian Penugasan</h2>
-<table>
+<table class="data">
     <thead><tr><th class="c" style="width:25px">No</th><th>Tanggal</th><th>Lokasi</th><th>Shift</th><th>Jam</th><th>Personel</th><th class="num">Durasi</th><th>Status</th></tr></thead>
     <tbody>
     @forelse($assignments as $item)
         <tr>
             <td class="c">{{ $loop->iteration }}</td>
-            <td>{{ $item->schedule_date->format('d-m-Y') }}</td>
+            <td class="nowrap">{{ $item->schedule_date->format('d-m-Y') }}</td>
             <td>{{ $item->location?->name ?? '-' }}</td>
             <td>{{ $item->shift?->name ?? '-' }}</td>
-            <td>{{ $item->shift ? substr($item->shift->start_time, 0, 5).'-'.substr($item->shift->end_time, 0, 5) : '-' }}</td>
+            <td class="nowrap">{{ $item->shift ? substr($item->shift->start_time, 0, 5).'-'.substr($item->shift->end_time, 0, 5) : '-' }}</td>
             <td>{{ $item->staff?->code }} {{ $item->staff?->name }}</td>
             <td class="num">{{ number_format($durationHours[$item->id] ?? 0, 2, ',', '.') }} jam</td>
-            <td>{{ ucfirst($item->status) }}</td>
+            <td><span class="status {{ $item->status }}">{{ ucfirst($item->status) }}</span></td>
         </tr>
     @empty
         <tr><td colspan="8" class="c">Tidak ada penugasan.</td></tr>
@@ -126,7 +155,10 @@
 <table class="sign">
     <tr>
         <td></td>
-        <td>Jakarta, {{ now('Asia/Jakarta')->translatedFormat('d F Y') }}<br>Mengetahui,<br><br><br><br><br>( ______________________ )<br>Manajemen Operasional</td>
+        <td>
+            Jakarta, {{ now('Asia/Jakarta')->translatedFormat('d F Y') }}<br>Mengetahui,
+            <div class="sign-line">Manajemen Operasional</div>
+        </td>
     </tr>
 </table>
 </body>

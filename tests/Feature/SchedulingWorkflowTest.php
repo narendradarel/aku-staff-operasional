@@ -1109,6 +1109,7 @@ class SchedulingWorkflowTest extends TestCase
         $this->actingAs($admin)
             ->get(route('reports.print', $filters))
             ->assertOk()
+            ->assertSee(asset('images/Artha.png'))
             ->assertViewHas(
                 'staffSummary',
                 fn ($rows) => $rows->count() === 12
@@ -1118,5 +1119,17 @@ class SchedulingWorkflowTest extends TestCase
                 'totalHours',
                 fn ($hours) => (float) $hours === 96.0
             );
+
+        $pdf = $this->get(route('reports.pdf', $filters))
+            ->assertOk()
+            ->assertHeader('Content-Type', 'application/pdf')
+            ->assertDownload("laporan-penjadwalan-{$date}-sd-{$date}.pdf");
+
+        $this->assertStringStartsWith('%PDF-', $pdf->getContent());
+        $this->assertStringContainsString('/Subtype /Image', $pdf->getContent());
+
+        $this->get(route('schedules.print', ['date' => $date]))
+            ->assertOk()
+            ->assertSee(asset('images/Artha.png'));
     }
 }

@@ -299,6 +299,7 @@ class ReportController extends Controller
         ShiftDurationService $durationService
     ) {
         $data = $this->buildReportData($request, $durationService);
+        $data['documentLogo'] = 'data:image/png;base64,' . base64_encode(file_get_contents(public_path('images/Artha.png')));
 
         return \Barryvdh\DomPDF\Facade\Pdf::loadView('reports.pdf', $data)
             ->setPaper('a4', 'portrait')

@@ -45,8 +45,8 @@
         .report-footer {
             margin-top: 24px;
             font-size: 12px;
-            color: #64748b;
-            border-top: 1px solid #dbe2ea;
+            color: var(--muted);
+            border-top: 1px solid var(--line);
             padding-top: 12px;
         }
 
@@ -117,13 +117,15 @@
 
 </head>
 
-<body>
+<body class="print-document-page">
 
 <div class="report-document">
 
     {{-- HEADER LAPORAN --}}
-    <div class="heading">
+    <div class="heading print-heading">
 
+        <img class="print-logo" src="{{ asset('images/Artha.png') }}"
+             alt="Logo PT Artha Kembar Utama" width="72" height="72">
         <div>
 
             <p class="eyebrow">
@@ -235,8 +237,7 @@
     @endif
 
     {{-- RINGKASAN KPI --}}
-    <div class="stat-grid"
-         style="grid-template-columns:repeat(4,minmax(0,1fr))">
+    <div class="stat-grid">
 
         <div class="stat">
 

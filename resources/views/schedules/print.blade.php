@@ -5,10 +5,17 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Jadwal Cleaning Service - {{ $date }}</title>
     <link rel="stylesheet" href="{{ asset('css/app.css') }}">
+    <style>
+        @media print {
+            @page { size: A4 landscape; margin: 12mm; }
+        }
+    </style>
 </head>
-<body style="background:#fff;padding:24px">
-<div style="max-width:1000px;margin:0 auto">
-    <div class="heading">
+<body class="print-document-page">
+<div class="print-document">
+    <div class="heading print-heading">
+        <img class="print-logo" src="{{ asset('images/Artha.png') }}"
+             alt="Logo PT Artha Kembar Utama" width="72" height="72">
         <div>
             <p class="eyebrow">PT ARTHA KEMBAR UTAMA — AKU STAFFOPS</p>
             <h1>Jadwal Operasional Cleaning Service</h1>
