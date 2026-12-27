@@ -3,22 +3,46 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Login</title>
+    <title>Masuk — AKU StaffOps</title>
     <link rel="stylesheet" href="{{ asset('css/app.css') }}">
 </head>
-<body class="login-screen">
-    <div class="login-card">
-        <div class="brand"><input type="image" src="{{ asset('images/artha.png') }}" alt="AKU StaffOps" style="height: auto;"></div>
-        <h1>Masuk ke Sistem</h1>
-        <p class="muted">Gunakan akun admin atau staf untuk mengakses penjadwalan.</p>
-        @if($errors->any())
-        <div class="alert danger">{{ $errors->first() }}</div>@endif
-        <form method="post" action="{{ route('login.submit') }}">@csrf
-            <label>Email<input type="email" name="email" required autofocus autocomplete="username"
-                    value="{{ old('email') }}"></label>
-            <label>Kata sandi<input type="password" name="password" required autocomplete="current-password"></label>
-            <button class="btn primary full" type="submit">Masuk</button>
-        </form>
-    </div>
+<body class="login-screen login-page">
+    <main class="login-layout">
+        <div class="login-visual">
+            <img src="{{ asset('images/cleaning-service-login.webp') }}"
+                 alt="Tampak depan kantor PT Artha Kembar Utama" fetchpriority="high">
+        </div>
+
+        <section class="login-panel" aria-labelledby="login-heading">
+            <div class="login-brand">
+                <img src="{{ asset('images/Artha.png') }}" alt="" width="64" height="64">
+                <div>
+                    <strong>AKU StaffOps</strong>
+                    <span>PT Artha Kembar Utama</span>
+                </div>
+            </div>
+
+            <h1 id="login-heading">Masuk ke StaffOps</h1>
+            <p class="login-description">Gunakan akun admin atau staf untuk mengakses jadwal kerja.</p>
+
+            @if($errors->any())
+                <div class="alert danger" role="alert">{{ $errors->first() }}</div>
+            @endif
+
+            <form class="login-form" method="POST" action="{{ route('login.submit') }}">
+                @csrf
+                <div>
+                    <label for="login_email">Email</label>
+                    <input id="login_email" type="email" name="email" value="{{ old('email') }}"
+                           autocomplete="username" required>
+                </div>
+                <div>
+                    <label for="login_password">Kata sandi</label>
+                    <input id="login_password" type="password" name="password" autocomplete="current-password" required>
+                </div>
+                <button class="btn primary full" type="submit">Masuk</button>
+            </form>
+        </section>
+    </main>
 </body>
 </html>

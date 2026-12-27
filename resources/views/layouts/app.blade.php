@@ -12,8 +12,10 @@
 <body>
     <div class="shell">
         <aside class="sidebar">
-            <div class="brand"><span class="brand-mark">AK</span><span><b>AKU StaffOps</b><small>PT Artha Kembar
-                        Utama</small></span></div>
+            <div class="brand">
+                <img class="brand-mark" src="{{ asset('images/Artha.png') }}" alt="" width="42" height="42">
+                <span><b>AKU StaffOps</b><small>PT Artha Kembar Utama</small></span>
+            </div>
             <div class="nav-cap">MENU</div>
             @if(auth()->user()->role === 'admin')
                 <a class="nav-link {{ request()->routeIs('dashboard') ? 'on' : '' }}" href="{{ route('dashboard') }}">▦
