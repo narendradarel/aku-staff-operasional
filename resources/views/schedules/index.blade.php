@@ -72,13 +72,23 @@
                             <td>{{ $b->start_date->format('d M Y') }} – {{ $b->end_date->format('d M Y') }}</td>
                             <td><span class="pill {{ $b->status }}">{{ strtoupper($b->status) }}</span></td>
                             <td>
-                                @if($selectedBatch?->id === $b->id)
-                                    <span class="btn small selected-batch" aria-current="page">✓ Sedang Dibuka</span>
-                                @else
-                                    <a href="{{ route('schedules.index', ['batch_id' => $b->id]) }}" class="btn small">
-                                        Buka Batch →
-                                    </a>
-                                @endif
+                                <div class="actions">
+                                    @if($selectedBatch?->id === $b->id)
+                                        <span class="btn small selected-batch" aria-current="page">✓ Sedang Dibuka</span>
+                                    @else
+                                        <a href="{{ route('schedules.index', ['batch_id' => $b->id]) }}" class="btn small">
+                                            Buka Batch →
+                                        </a>
+                                    @endif
+                                    <form method="POST" action="{{ route('schedules.batches.destroy', $b) }}"
+                                          data-confirm="Hapus batch &quot;{{ $b->title }}&quot; beserta semua penugasan staf di dalamnya?"
+                                          onsubmit="return confirm(this.dataset.confirm)">
+                                        @csrf
+                                        @method('DELETE')
+                                        <button type="submit" class="btn small danger-outline" title="Hapus batch"
+                                                aria-label="Hapus batch {{ $b->title }}">&times;</button>
+                                    </form>
+                                </div>
                             </td>
                         </tr>
                     @empty
@@ -206,7 +216,7 @@
                                 @endif
                                 @if($slot['assignments']->isNotEmpty())
                                 <button type="button" class="btn small"
-                                    onclick="openEditModal({{ $item->id }}, {{ $item->staff_id }}, @js($item->notes ?? ''))">
+                                    onclick="openEditModal({{ $item->id }}, {{ $item->staff_id }}, @js($slot['date']), @js($item->notes ?? ''))">
                                     Ganti Staf
                                 </button>
                                 @endif
@@ -228,18 +238,18 @@
         <form id="editAssignmentForm" method="POST">
             @csrf
             @method('PUT')
+            <label for="edit_staff_search">Cari staf pengganti</label>
+            <input id="edit_staff_search" type="search" placeholder="Ketik nama atau kode staf"
+                   autocomplete="off" oninput="filterReplacementStaff()" autofocus>
             <label for="modal_staff_id">Pilih Personel Pengganti</label>
-            <select id="modal_staff_id" name="staff_id" required>
-                @foreach($staffList as $st)
-                    <option value="{{ $st->id }}">{{ $st->code }} — {{ $st->name }}</option>
-                @endforeach
-            </select>
+            <select id="modal_staff_id" name="staff_id" required></select>
+            <p class="muted small">Pilihan mencakup staf aktif berstatus Tersedia pada <b id="edit_shift_date"></b>.</p>
 
             <label for="modal_notes">Catatan Penyesuaian</label>
             <input id="modal_notes" type="text" name="notes" placeholder="Alasan penggantian (opsional)">
 
             <div class="actions top-gap">
-                <button type="submit" class="btn primary">Simpan Perubahan</button>
+                <button id="edit_assignment_submit" type="submit" class="btn primary">Simpan Perubahan</button>
                 <button type="button" class="btn subtle" onclick="document.getElementById('editAssignmentDialog').close()">Batal</button>
             </div>
         </form>
@@ -258,7 +268,7 @@
             <input type="hidden" name="shift_id" id="assign_shift_id">
             <div class="modal-filters">
                 <label>Filter status
-                    <select id="assign_status_filter" onchange="renderCandidates()">
+                    <select id="assign_status_filter" onchange="updateAssignCandidates()">
                         <option value="">Semua status</option>
                         <option value="available">Tersedia</option>
                         <option value="leave">Izin/Cuti</option>
@@ -267,15 +277,16 @@
                     </select>
                 </label>
                 <label>Cari nama / kode
-                    <input id="assign_search" type="search" placeholder="Ketik nama atau kode" oninput="renderCandidates()">
+                    <input id="assign_search" type="search" placeholder="Ketik nama atau kode" oninput="updateAssignCandidates()">
                 </label>
             </div>
-            <div id="assign_candidates" class="candidate-list"></div>
-            <p class="muted small">Staf dengan jadwal bentrok dinonaktifkan. Staf Izin/Cuti tetap dapat dipilih setelah admin meninjau keterangannya; keputusan ada di tangan admin.</p>
+            <div id="assign_candidates" class="candidate-list" onchange="updateAssignCandidates()"></div>
+            <p id="assign_selection" class="muted small" role="status"></p>
+            <p class="muted small">Hanya staf berstatus Tersedia tanpa jadwal bentrok pada tanggal shift yang dapat dipilih.</p>
             <label for="assign_notes">Catatan Penempatan</label>
-            <input id="assign_notes" type="text" name="notes" placeholder="Alasan penempatan manual (opsional)">
+            <input id="assign_notes" type="text" name="notes" maxlength="255" placeholder="Catatan untuk semua staf terpilih (opsional)">
             <div class="actions top-gap">
-                <button type="submit" class="btn primary">Simpan Penempatan</button>
+                <button id="assign_submit" type="submit" class="btn primary" disabled>Simpan Penempatan</button>
                 <button type="button" class="btn subtle" onclick="document.getElementById('assignStaffDialog').close()">Batal</button>
             </div>
         </form>
@@ -283,59 +294,102 @@
 
     <script>
         const candidateSlots = @js($candidateSlots);
+        const replacementStaffByDate = @js($replacementStaffByDate);
         const statusLabels = {
             available: 'Tersedia',
             leave: 'Izin/Cuti',
-            unavailable: 'Tidak tersedia',
+            unavailable: 'Berhalangan',
             unknown: 'Belum diisi',
         };
 
-        let currentSlotKey = null;
+        let assignLimit = 0;
+        let replacementStaff = [];
 
         function esc(s) {
             return String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
         }
 
-        function renderCandidates() {
+        function updateAssignCandidates() {
             const status = document.getElementById('assign_status_filter').value;
             const term = document.getElementById('assign_search').value.trim().toLowerCase();
             const box = document.getElementById('assign_candidates');
-            const rows = (candidateSlots[currentSlotKey] || []).filter(s =>
-                (!status || s.status === status) &&
-                (!term || `${s.name} ${s.code}`.toLowerCase().includes(term)));
+            const selectedCount = box.querySelectorAll('input:checked').length;
+            let hasVisibleCandidate = false;
 
-            box.innerHTML = rows.length ? rows.map(s => `
-                <label class="candidate ${s.conflict ? 'disabled' : ''}">
-                    <input type="radio" name="staff_id" value="${s.id}" required ${s.conflict ? 'disabled' : ''}>
-                    <span><b>${esc(s.code)} — ${esc(s.name)}</b>
-                        <span class="pill ${esc(s.status)}">${statusLabels[s.status] || esc(s.status)}</span>
-                        ${s.conflict ? '<span class="pill shortage">Bentrok jadwal</span>' : ''}
-                        ${s.note ? `<small>Keterangan: ${esc(s.note)}</small>` : ''}
-                    </span>
-                </label>`).join('') : '<p class="empty">Tidak ada staf yang cocok dengan filter.</p>';
+            for (const option of box.querySelectorAll('input[type="checkbox"]')) {
+                const row = option.closest('label');
+                const matchesFilter = (!status || row.dataset.status === status) && row.dataset.search.includes(term);
+                row.hidden = !option.checked && !matchesFilter;
+                option.disabled = row.dataset.status !== 'available'
+                    || option.hasAttribute('data-conflict')
+                    || (!option.checked && selectedCount >= assignLimit);
+                row.classList.toggle('disabled', option.disabled);
+                hasVisibleCandidate ||= !row.hidden;
+            }
+
+            box.querySelector('.empty').hidden = hasVisibleCandidate;
+            document.getElementById('assign_selection').textContent = `${selectedCount} dari maksimal ${assignLimit} staf dipilih.`;
+            document.getElementById('assign_submit').disabled = selectedCount === 0;
         }
 
         function openAssignModal(slot) {
             const key = `${slot.date}-${slot.location_id}-${slot.shift_id}`;
-            currentSlotKey = key;
+            assignLimit = slot.shortage;
             document.getElementById('assign_status_filter').value = '';
             document.getElementById('assign_search').value = '';
             document.getElementById('assign_date').value = slot.date;
             document.getElementById('assign_location_id').value = slot.location_id;
             document.getElementById('assign_shift_id').value = slot.shift_id;
             document.getElementById('assignContext').innerHTML = `
-                <b>${slot.date} · ${slot.location}</b>
-                <span>${slot.shift} (${slot.start_time}–${slot.end_time})</span>
+                <b>${esc(slot.date)} · ${esc(slot.location)}</b>
+                <span>${esc(slot.shift)} (${esc(slot.start_time)}–${esc(slot.end_time)})</span>
                 <strong>Sisa kekurangan: ${slot.shortage} staf</strong>`;
 
-            renderCandidates();
+            const box = document.getElementById('assign_candidates');
+            box.innerHTML = (candidateSlots[key] || []).map(s => `
+                <label class="candidate" data-status="${esc(s.status)}" data-search="${esc(`${s.name} ${s.code}`.toLowerCase())}">
+                    <input type="checkbox" name="staff_ids[]" value="${s.id}" ${s.conflict ? 'data-conflict' : ''}>
+                    <span><b>${esc(s.code)} — ${esc(s.name)}</b>
+                        <span class="pill ${esc(s.status)}">${statusLabels[s.status] || esc(s.status)}</span>
+                        ${s.conflict ? '<span class="pill shortage">Bentrok jadwal</span>' : ''}
+                        ${s.note ? `<small>Keterangan: ${esc(s.note)}</small>` : ''}
+                    </span>
+                </label>`).join('') + '<p class="empty" hidden>Tidak ada staf yang cocok dengan filter.</p>';
+            box.scrollTop = 0;
+            updateAssignCandidates();
             document.getElementById('assignStaffDialog').showModal();
         }
 
-        function openEditModal(assignmentId, staffId, notes) {
+        function filterReplacementStaff(selectedId = document.getElementById('modal_staff_id').value) {
+            const search = document.getElementById('edit_staff_search').value.trim().toLowerCase();
+            const select = document.getElementById('modal_staff_id');
+            const matches = replacementStaff.filter(person => `${person.name} ${person.code}`.toLowerCase().includes(search));
+            let placeholder = 'Pilih staf tersedia';
+            if (replacementStaff.length === 0) {
+                placeholder = 'Tidak ada staf tersedia pada tanggal ini';
+            } else if (matches.length === 0) {
+                placeholder = 'Tidak ada nama atau kode yang cocok';
+            }
+
+            select.replaceChildren(new Option(placeholder, ''));
+            for (const person of matches) {
+                select.add(new Option(`${person.code} — ${person.name}`, person.id));
+            }
+
+            if (matches.some(person => String(person.id) === String(selectedId))) {
+                select.value = selectedId;
+            }
+
+            document.getElementById('edit_assignment_submit').disabled = matches.length === 0;
+        }
+
+        function openEditModal(assignmentId, staffId, date, notes) {
             const form = document.getElementById('editAssignmentForm');
             form.action = '{{ route('schedules.assignments.update', ['assignment' => '__ID__']) }}'.replace('__ID__', assignmentId);
-            document.getElementById('modal_staff_id').value = staffId;
+            replacementStaff = replacementStaffByDate[date] || [];
+            document.getElementById('edit_staff_search').value = '';
+            document.getElementById('edit_shift_date').textContent = date;
+            filterReplacementStaff(staffId);
             document.getElementById('modal_notes').value = notes;
             document.getElementById('editAssignmentDialog').showModal();
         }

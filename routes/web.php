@@ -44,6 +44,7 @@ Route::middleware(['auth', 'role:admin'])->group(function () {
     // === AREA ROUTE PERAN 3 (Schedules) ===
     Route::get('/schedules', [ScheduleController::class, 'index'])->name('schedules.index');
     Route::post('/schedules/batches', [ScheduleController::class, 'storeBatch'])->name('schedules.batches.store');
+    Route::delete('/schedules/batches/{batch}', [ScheduleController::class, 'destroyBatch'])->name('schedules.batches.destroy');
     Route::post('/schedules/batches/{batch}/regenerate', [ScheduleController::class, 'regenerate'])->name('schedules.batches.regenerate');
     Route::post('/schedules/batches/{batch}/publish', [ScheduleController::class, 'publish'])->name('schedules.batches.publish');
     Route::post('/schedules/batches/{batch}/assign', [ScheduleController::class, 'assignStaff'])->name('schedules.batches.assign');

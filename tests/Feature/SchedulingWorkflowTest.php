@@ -545,9 +545,16 @@ class SchedulingWorkflowTest extends TestCase
         ]);
 
         $nightAssignment = $firstBatch->assignments()->sole();
+        Availability::create([
+            'staff_id' => $replacement->id,
+            'date' => $nightAssignment->schedule_date->toDateString(),
+            'status' => 'available',
+        ]);
         $this->put(route('schedules.assignments.update', $nightAssignment), [
             'staff_id' => $replacement->id,
-        ])->assertSessionHasErrors('staff_id');
+        ])->assertSessionHasErrors([
+            'staff_id' => "Staf {$replacement->name} sudah memiliki jadwal lain yang bentrok pada tanggal tersebut.",
+        ]);
 
         $this->assertSame($staff->id, $nightAssignment->fresh()->staff_id);
     }
@@ -610,12 +617,14 @@ class SchedulingWorkflowTest extends TestCase
         $this->assertSame($second->id, $assignment->staff_id);
     }
 
-    public function test_manual_assignment_modal_data_and_leave_candidate(): void
+    public function test_only_available_staff_can_be_generated_assigned_or_used_as_replacements(): void
     {
         $admin = $this->createAdmin();
         $available = $this->createStaff('STF-MANUAL-001', 'Staf Tersedia');
         $onLeave = $this->createStaff('STF-MANUAL-002', 'Staf Izin');
         $conflicting = $this->createStaff('STF-MANUAL-003', 'Staf Bentrok');
+        $unavailable = $this->createStaff('STF-MANUAL-004', 'Staf Berhalangan');
+        $unreported = $this->createStaff('STF-MANUAL-005', 'Staf Belum Melapor');
         $date = today()->toDateString();
 
         $location = WorkLocation::create(['name' => 'Gedung Manual A']);
@@ -626,7 +635,7 @@ class SchedulingWorkflowTest extends TestCase
         ]);
 
         Availability::create(['staff_id' => $available->id, 'date' => $date, 'status' => 'available', 'updated_by' => $admin->id]);
-        Availability::create([
+        $leaveRecord = Availability::create([
             'staff_id' => $onLeave->id,
             'date' => $date,
             'status' => 'leave',
@@ -634,6 +643,12 @@ class SchedulingWorkflowTest extends TestCase
             'updated_by' => $admin->id,
         ]);
         Availability::create(['staff_id' => $conflicting->id, 'date' => $date, 'status' => 'available', 'updated_by' => $admin->id]);
+        Availability::create(['staff_id' => $unavailable->id, 'date' => $date, 'status' => 'unavailable']);
+        Availability::create([
+            'staff_id' => $unreported->id,
+            'date' => today()->addDay()->toDateString(),
+            'status' => 'available',
+        ]);
 
         $existingBatch = ScheduleBatch::create([
             'title' => 'Batch Jadwal Bentrok',
@@ -664,10 +679,15 @@ class SchedulingWorkflowTest extends TestCase
             ->assertRedirect();
 
         $batch = ScheduleBatch::where('title', 'Batch Manual')->sole();
+        $assignment = $batch->assignments()->sole();
+        $this->assertSame($available->id, $assignment->staff_id);
 
         $this->actingAs($admin)
             ->get(route('schedules.index', ['batch_id' => $batch->id]))
             ->assertViewHas('shortageSlots', fn ($slots) => count($slots) === 1 && $slots[0]['shortage'] === 2)
+            ->assertViewHas('replacementStaffByDate', fn ($staffByDate) =>
+                $staffByDate[$date]->pluck('id')->sort()->values()->all() === [$available->id, $conflicting->id]
+            )
             ->assertViewHas('candidateSlots', function ($slots) use ($date, $location, $shift, $onLeave, $conflicting) {
                 $candidates = $slots["{$date}-{$location->id}-{$shift->id}"];
                 $leave = collect($candidates)->firstWhere('id', $onLeave->id);
@@ -679,21 +699,27 @@ class SchedulingWorkflowTest extends TestCase
                     && $blocked['conflict'] === true;
             });
 
-        $this->actingAs($admin)
-            ->post(route('schedules.batches.assign', $batch), [
-                'schedule_date' => $date,
-                'location_id' => $location->id,
-                'shift_id' => $shift->id,
-                'staff_id' => $onLeave->id,
-                'notes' => 'Penempatan manual setelah tinjauan admin',
-            ])
-            ->assertRedirect()
+        $slot = ['schedule_date' => $date, 'location_id' => $location->id, 'shift_id' => $shift->id];
+        $assignRoute = route('schedules.batches.assign', $batch);
+        $replaceRoute = route('schedules.assignments.update', $assignment);
+
+        foreach ([$onLeave, $unavailable, $unreported] as $staff) {
+            $this->post($assignRoute, [...$slot, 'staff_id' => $staff->id])
+                ->assertSessionHasErrors('staff_id');
+            $this->put($replaceRoute, ['staff_id' => $staff->id])
+                ->assertSessionHasErrors('staff_id');
+        }
+        $this->assertSame(1, $batch->assignments()->count());
+        $this->assertSame($available->id, $assignment->refresh()->staff_id);
+
+        $leaveRecord->update(['status' => 'available']);
+        $this->post($assignRoute, [...$slot, 'staff_id' => $onLeave->id, 'notes' => 'Kembali tersedia'])
             ->assertSessionHasNoErrors();
 
         $this->assertDatabaseHas('schedule_assignments', [
             'batch_id' => $batch->id,
             'staff_id' => $onLeave->id,
-            'notes' => 'Penempatan manual setelah tinjauan admin',
+            'notes' => 'Kembali tersedia',
         ]);
 
         $this->actingAs($admin)
@@ -704,14 +730,98 @@ class SchedulingWorkflowTest extends TestCase
             ->assertSee($location->name)
             ->assertSee($shift->name);
 
-        $this->actingAs($admin)
-            ->post(route('schedules.batches.assign', $batch), [
-                'schedule_date' => $date,
-                'location_id' => $location->id,
-                'shift_id' => $shift->id,
-                'staff_id' => $conflicting->id,
-            ])
+        $this->post($assignRoute, [...$slot, 'staff_id' => $conflicting->id])
+            ->assertSessionHasErrors([
+                'staff_id' => "Staf {$conflicting->name} sudah memiliki jadwal lain yang bentrok pada tanggal tersebut.",
+            ]);
+
+        Availability::create(['staff_id' => $unreported->id, 'date' => $date, 'status' => 'available']);
+        $this->put($replaceRoute, ['staff_id' => $unreported->id])->assertSessionHasNoErrors();
+        $this->assertSame($unreported->id, $assignment->refresh()->staff_id);
+    }
+
+    public function test_admin_can_fill_a_slot_with_multiple_staff_in_one_request(): void
+    {
+        $admin = $this->createAdmin();
+        $first = $this->createStaff('STF-BULK-001', 'Staf Pertama');
+        $second = $this->createStaff('STF-BULK-002', 'Staf Kedua');
+        $third = $this->createStaff('STF-BULK-003', 'Staf Ketiga');
+        $conflicting = $this->createStaff('STF-BULK-004', 'Staf Bentrok');
+        $date = today()->toDateString();
+        foreach ([$first, $second, $third, $conflicting] as $staff) {
+            Availability::create(['staff_id' => $staff->id, 'date' => $date, 'status' => 'available']);
+        }
+        $location = WorkLocation::create(['name' => 'Gedung Penempatan Bersamaan']);
+        $shift = Shift::create([
+            'name' => 'Shift Penempatan Bersamaan',
+            'start_time' => '07:00:00',
+            'end_time' => '15:00:00',
+        ]);
+        ShiftRequirement::create([
+            'location_id' => $location->id,
+            'shift_id' => $shift->id,
+            'required_count' => 3,
+        ]);
+        $batch = ScheduleBatch::create([
+            'title' => 'Batch Penempatan Bersamaan',
+            'start_date' => $date,
+            'end_date' => $date,
+            'status' => 'published',
+            'required_count' => 3,
+            'shortage_count' => 3,
+        ]);
+        $otherBatch = ScheduleBatch::create([
+            'title' => 'Batch Lain',
+            'start_date' => $date,
+            'end_date' => $date,
+            'status' => 'draft',
+        ]);
+        $slot = [
+            'schedule_date' => $date,
+            'location_id' => $location->id,
+            'shift_id' => $shift->id,
+        ];
+        $otherBatch->assignments()->create([...$slot, 'staff_id' => $conflicting->id, 'status' => 'draft']);
+        $route = route('schedules.batches.assign', $batch);
+
+        $this->actingAs($admin)->post($route, [...$slot, 'staff_ids' => [$first->id, $first->id]])
+            ->assertSessionHasErrors('staff_ids.0');
+        $this->post($route, [...$slot, 'staff_ids' => [$first->id, $second->id, $third->id, $conflicting->id]])
+            ->assertSessionHasErrors('staff_ids');
+        $this->post($route, [...$slot, 'staff_ids' => [$first->id, $conflicting->id]])
             ->assertSessionHasErrors('staff_id');
+
+        $thirdAvailability = Availability::availableOn($date)->where('staff_id', $third->id)->sole();
+        $thirdAvailability->update(['status' => 'leave']);
+        $this->post($route, [...$slot, 'staff_ids' => [$first->id, $second->id, $third->id]])
+            ->assertSessionHasErrors('staff_id');
+        $this->assertSame(0, $batch->assignments()->count());
+        $this->assertSame(3, $batch->refresh()->shortage_count);
+
+        $thirdAvailability->update(['status' => 'available']);
+        $staffIds = [$first->id, $second->id, $third->id];
+        $this->post($route, [...$slot, 'staff_ids' => $staffIds, 'notes' => 'Catatan bersama'])
+            ->assertSessionHasNoErrors()
+            ->assertSessionHas('success');
+
+        $assignments = $batch->assignments()->whereDate('schedule_date', $date)
+            ->where('location_id', $location->id)
+            ->where('shift_id', $shift->id)
+            ->orderBy('staff_id')
+            ->get();
+        $this->assertSame($staffIds, $assignments->pluck('staff_id')->all());
+        foreach ($assignments as $assignment) {
+            $this->assertSame('published', $assignment->status);
+            $this->assertSame($admin->id, $assignment->published_by);
+            $this->assertSame('Catatan bersama', $assignment->notes);
+        }
+        $this->assertSame(3, $batch->refresh()->created_count);
+        $this->assertSame(0, $batch->shortage_count);
+
+        $this->post($route, [...$slot, 'staff_ids' => [$conflicting->id]])
+            ->assertSessionHasErrors('staff_ids');
+        $this->assertSame(3, $batch->assignments()->count());
+        $this->get(route('schedules.index', ['batch_id' => $batch->id]))->assertViewHas('shortageSlots', []);
     }
 
     public function test_empty_requirement_slot_is_rendered_after_generation(): void
@@ -751,6 +861,62 @@ class SchedulingWorkflowTest extends TestCase
             ->assertSee('Batch aktif')
             ->assertSee('0/3 terisi')
             ->assertSee('Assign Staf');
+    }
+
+    public function test_admin_can_delete_a_schedule_batch_and_its_assignments(): void
+    {
+        $admin = $this->createAdmin();
+        $staff = $this->createStaff('STF-DELETE-001', 'Staf Pengujian Hapus');
+        $staffUser = $this->createStaffUser($staff);
+        $location = WorkLocation::create(['name' => 'Gedung Pengujian Hapus']);
+        $shift = Shift::create([
+            'name' => 'Shift Pengujian Hapus',
+            'start_time' => '07:00:00',
+            'end_time' => '15:00:00',
+        ]);
+        $date = today()->toDateString();
+        $batch = ScheduleBatch::create([
+            'title' => 'Batch Salah',
+            'start_date' => $date,
+            'end_date' => $date,
+            'status' => 'published',
+        ]);
+        $otherBatch = ScheduleBatch::create([
+            'title' => 'Batch Lain',
+            'start_date' => $date,
+            'end_date' => $date,
+            'status' => 'draft',
+        ]);
+        $assignment = $batch->assignments()->create([
+            'schedule_date' => $date,
+            'location_id' => $location->id,
+            'shift_id' => $shift->id,
+            'staff_id' => $staff->id,
+            'status' => 'published',
+        ]);
+        $deleteRoute = route('schedules.batches.destroy', $batch);
+
+        $this->actingAs($staffUser)->delete($deleteRoute)->assertForbidden();
+        $this->assertModelExists($batch);
+        $this->assertModelExists($assignment);
+
+        $this->actingAs($admin)
+            ->get(route('schedules.index', ['batch_id' => $batch->id]))
+            ->assertSee($deleteRoute)
+            ->assertSee(route('schedules.batches.destroy', $otherBatch))
+            ->assertSee('aria-label="Hapus batch Batch Salah"', false);
+
+        $this->delete($deleteRoute)
+            ->assertRedirectToRoute('schedules.index')
+            ->assertSessionHas('success');
+
+        $this->assertModelMissing($batch);
+        $this->assertModelMissing($assignment);
+        $this->assertModelExists($otherBatch);
+
+        $this->get(route('schedules.index'))
+            ->assertViewHas('selectedBatch', fn (ScheduleBatch $selectedBatch) => $selectedBatch->is($otherBatch))
+            ->assertDontSee($deleteRoute);
     }
 
     // ==================================================

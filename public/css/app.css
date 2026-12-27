@@ -378,6 +378,10 @@ h3 {
     border-bottom: 0
 }
 
+.candidate[hidden] {
+    display: none
+}
+
 .candidate input {
     width: auto !important;
     min-height: 0 !important;

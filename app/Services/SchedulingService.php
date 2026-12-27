@@ -120,8 +120,7 @@ class SchedulingService
             foreach ($period as $day) {
                 $dateStr = $day->toDateString();
 
-                $availableStaffIds = Availability::whereDate('date', $dateStr)
-                    ->where('status', 'available')
+                $availableStaffIds = Availability::availableOn($dateStr)
                     ->pluck('staff_id')
                     ->map(fn ($id) => (int) $id)
                     ->all();

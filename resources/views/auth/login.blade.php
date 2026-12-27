@@ -19,7 +19,6 @@
             <label>Kata sandi<input type="password" name="password" required autocomplete="current-password"></label>
             <button class="btn primary full" type="submit">Masuk</button>
         </form>
-        <p class="small muted"></p>
     </div>
 </body>
 </html>

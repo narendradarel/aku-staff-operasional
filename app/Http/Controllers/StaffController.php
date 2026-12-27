@@ -2,8 +2,14 @@
 namespace App\Http\Controllers;
 
 use App\Models\Staff;
+use App\Models\User;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class StaffController extends Controller
 {
@@ -23,8 +29,47 @@ class StaffController extends Controller
 
     public function store(Request $request)
     {
-        Staff::create($this->validated($request));
-        return redirect()->route('staff.index')->with('success', 'Data staf ditambahkan.');
+        $data = $request->validate([
+            ...$this->profileRules(),
+            'email' => ['bail', 'required', 'email', 'max:255', 'unique:users,email'],
+            'password' => ['bail', 'required', 'string', 'min:8', 'confirmed', function ($attribute, $value, $fail) {
+                if (strlen($value) > 72 || str_contains($value, "\0")) {
+                    $fail('Kata sandi maksimal 72 byte dan tidak boleh mengandung karakter NUL.');
+                }
+            }],
+        ], [
+            'email.required' => 'Email staf wajib diisi.',
+            'email.unique' => 'Email ini sudah terdaftar.',
+            'password.required' => 'Kata sandi staf wajib diisi.',
+            'password.min' => 'Kata sandi minimal 8 karakter.',
+            'password.confirmed' => 'Konfirmasi kata sandi tidak cocok.',
+        ]);
+
+        try {
+            DB::transaction(function () use ($data) {
+                $staff = Staff::create(Arr::except($data, ['email', 'password']));
+
+                User::create([
+                    'name' => $staff->name,
+                    'email' => $data['email'],
+                    'password' => Hash::make($data['password']),
+                    'role' => 'staff',
+                    'staff_id' => $staff->id,
+                ]);
+            });
+        } catch (UniqueConstraintViolationException $exception) {
+            if (User::where('email', $data['email'])->exists()) {
+                throw ValidationException::withMessages(['email' => 'Email ini sudah terdaftar.']);
+            }
+
+            if (Staff::where('code', $data['code'])->exists()) {
+                throw ValidationException::withMessages(['code' => 'Kode staf ini sudah digunakan.']);
+            }
+
+            throw $exception;
+        }
+
+        return redirect()->route('staff.index')->with('success', 'Data staf dan akun login berhasil dibuat.');
     }
 
     public function edit(Staff $staff)
@@ -34,7 +79,7 @@ class StaffController extends Controller
 
     public function update(Request $request, Staff $staff)
     {
-        $staff->update($this->validated($request, $staff));
+        $staff->update($request->validate($this->profileRules($staff)));
         return redirect()->route('staff.index')->with('success', 'Data staf diperbarui.');
     }
 
@@ -44,13 +89,13 @@ class StaffController extends Controller
         return back()->with('success', 'Status staf diperbarui. Riwayat jadwal tetap disimpan.');
     }
 
-    private function validated(Request $request, ?Staff $staff = null): array
+    private function profileRules(?Staff $staff = null): array
     {
-        return $request->validate([
+        return [
             'code' => ['required', 'string', 'max:25', Rule::unique('staff', 'code')->ignore($staff?->id)],
             'name' => ['required', 'string', 'max:150'],
             'phone' => ['nullable', 'string', 'max:30'],
             'skill' => ['nullable', 'string', 'max:120'],
-        ]);
+        ];
     }
 }

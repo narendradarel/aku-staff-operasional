@@ -14,6 +14,7 @@ use Carbon\CarbonPeriod;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class ScheduleController extends Controller
@@ -102,10 +103,22 @@ class ScheduleController extends Controller
         $shifts = Shift::where('is_active', true)->orderBy('start_time')->get();
         $staffList = Staff::where('is_active', true)->orderBy('name')->get();
         $candidateSlots = [];
+        $slotDates = collect($scheduleSlots)->pluck('date');
+        $availabilityByDate = $slotDates->isEmpty() ? collect() : Availability::query()
+            ->whereDate('date', '>=', $slotDates->min())
+            ->whereDate('date', '<=', $slotDates->max())
+            ->get()
+            ->groupBy(fn (Availability $record) => $record->date->toDateString())
+            ->map(fn ($records) => $records->keyBy('staff_id'));
+        $replacementStaffByDate = $availabilityByDate->map(function ($records) use ($staffList) {
+            return $staffList->filter(fn (Staff $staff) => $records->get($staff->id)?->status === 'available')
+                ->map(fn (Staff $staff) => $staff->only(['id', 'code', 'name']))
+                ->values();
+        });
 
         foreach ($shortageSlots as $slot) {
             $slotKey = "{$slot['date']}-{$slot['location_id']}-{$slot['shift_id']}";
-            $slotAvailability = Availability::whereDate('date', $slot['date'])->get()->keyBy('staff_id');
+            $slotAvailability = $availabilityByDate->get($slot['date'], collect());
             $candidateSlots[$slotKey] = $staffList->map(function ($staff) use ($slot, $slotAvailability, $scheduler, $shifts) {
                 $record = $slotAvailability->get($staff->id);
                 $conflict = $scheduler->hasOverlap($staff->id, $slot['date'], $shifts->find($slot['shift_id']));
@@ -132,7 +145,7 @@ class ScheduleController extends Controller
             'requiredTotal',
             'locations',
             'shifts',
-            'staffList',
+            'replacementStaffByDate',
             'filterDate',
             'filterLocation',
             'scheduleSlots',
@@ -146,38 +159,102 @@ class ScheduleController extends Controller
         ScheduleBatch $batch,
         SchedulingService $scheduler
     ): RedirectResponse {
+        if ($request->missing('staff_ids')) {
+            $request->merge(['staff_ids' => [$request->input('staff_id')]]);
+        }
+
         $data = $request->validate([
             'schedule_date' => ['required', 'date_format:Y-m-d'],
             'location_id' => ['required', 'exists:work_locations,id'],
             'shift_id' => ['required', 'exists:shifts,id'],
-            'staff_id' => ['required', 'exists:staff,id'],
+            'staff_ids' => ['required', 'array', 'list', 'min:1'],
+            'staff_ids.*' => ['required', 'integer', 'distinct'],
             'notes' => ['nullable', 'string', 'max:255'],
         ]);
 
-        if ($data['schedule_date'] < $batch->start_date->toDateString() || $data['schedule_date'] > $batch->end_date->toDateString()) {
-            return back()->withErrors(['schedule_date' => 'Tanggal penempatan berada di luar periode batch.']);
-        }
+        $message = DB::transaction(function () use ($request, $batch, $scheduler, $data) {
+            $lockedBatch = ScheduleBatch::lockForUpdate()->findOrFail($batch->id);
+            $date = $data['schedule_date'];
 
-        $staff = Staff::where('is_active', true)->findOrFail($data['staff_id']);
-        $shift = Shift::where('is_active', true)->findOrFail($data['shift_id']);
+            if ($date < $lockedBatch->start_date->toDateString() || $date > $lockedBatch->end_date->toDateString()) {
+                throw ValidationException::withMessages(['schedule_date' => 'Tanggal penempatan berada di luar periode batch.']);
+            }
 
-        if ($scheduler->hasOverlap($staff->id, $data['schedule_date'], $shift)) {
-            return back()->withErrors([
-                'staff_id' => "Staf {$staff->name} sudah memiliki jadwal lain yang bentrok pada tanggal tersebut.",
+            $staff = Staff::whereKey($data['staff_ids'])
+                ->where('is_active', true)
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get();
+
+            if ($staff->count() !== count($data['staff_ids'])) {
+                throw ValidationException::withMessages(['staff_ids' => 'Pilih staf yang masih aktif dan terdaftar.']);
+            }
+
+            $shift = Shift::where('is_active', true)->findOrFail($data['shift_id']);
+            $required = ShiftRequirement::where('location_id', $data['location_id'])
+                ->where('shift_id', $shift->id)
+                ->whereHas('location', fn ($query) => $query->where('is_active', true))
+                ->value('required_count');
+            $assigned = $lockedBatch->assignments()
+                ->whereDate('schedule_date', $date)
+                ->where('location_id', $data['location_id'])
+                ->where('shift_id', $shift->id)
+                ->count();
+            $remaining = max(0, (int) $required - $assigned);
+
+            if ($staff->count() > $remaining) {
+                $message = $remaining === 0
+                    ? 'Slot ini sudah penuh atau tidak memiliki kebutuhan staf.'
+                    : "Slot ini hanya membutuhkan {$remaining} staf lagi.";
+
+                throw ValidationException::withMessages(['staff_ids' => $message]);
+            }
+
+            $published = $lockedBatch->status === 'published';
+            $assignmentData = [
+                'schedule_date' => $date,
+                'location_id' => $data['location_id'],
+                'shift_id' => $shift->id,
+                'notes' => $data['notes'] ?? null,
+                'status' => $lockedBatch->status,
+                'published_at' => $published ? now() : null,
+                'published_by' => $published ? $request->user()->id : null,
+            ];
+            $assignments = [];
+            $availableIds = Availability::availableOn($date)
+                ->whereIn('staff_id', $staff->modelKeys())
+                ->lockForUpdate()
+                ->pluck('staff_id')
+                ->flip();
+
+            foreach ($staff as $person) {
+                if (!$availableIds->has($person->id)) {
+                    throw ValidationException::withMessages([
+                        'staff_id' => "{$person->name} harus berstatus Tersedia pada tanggal {$date} untuk ditugaskan.",
+                    ]);
+                }
+
+                if ($scheduler->hasOverlap($person->id, $date, $shift)) {
+                    throw ValidationException::withMessages([
+                        'staff_id' => "Staf {$person->name} sudah memiliki jadwal lain yang bentrok pada tanggal tersebut.",
+                    ]);
+                }
+
+                $assignments[] = [...$assignmentData, 'staff_id' => $person->id];
+            }
+
+            $lockedBatch->assignments()->createMany($assignments);
+            $lockedBatch->update([
+                'created_count' => $lockedBatch->created_count + $staff->count(),
+                'shortage_count' => max(0, $lockedBatch->shortage_count - $staff->count()),
             ]);
-        }
 
-        $assignment = $batch->assignments()->create([
-            ...$data,
-            'status' => $batch->status,
-            'published_at' => $batch->status === 'published' ? now() : null,
-            'published_by' => $batch->status === 'published' ? $request->user()->id : null,
-        ]);
+            $names = $staff->pluck('name')->join(', ', ' dan ');
 
-        $batch->increment('created_count');
-        $batch->decrement('shortage_count');
+            return "{$names} berhasil ditempatkan pada {$shift->name}.";
+        }, 3);
 
-        return back()->with('success', "{$staff->name} berhasil ditempatkan pada {$shift->name}.");
+        return back()->with('success', $message);
     }
 
     public function storeBatch(Request $request, SchedulingService $scheduler): RedirectResponse
@@ -203,6 +280,17 @@ class ScheduleController extends Controller
         return $this->redirectWithGenerationResult($batch, $result, 'Batch jadwal dibuat');
     }
 
+    public function destroyBatch(ScheduleBatch $batch): RedirectResponse
+    {
+        DB::transaction(function () use ($batch) {
+            $batchToDelete = ScheduleBatch::lockForUpdate()->findOrFail($batch->id);
+            $batchToDelete->assignments()->delete();
+            $batchToDelete->delete();
+        });
+
+        return redirect()->route('schedules.index')->with('success', "Batch jadwal \"{$batch->title}\" berhasil dihapus.");
+    }
+
     public function regenerate(ScheduleBatch $batch, SchedulingService $scheduler): RedirectResponse
     {
         if ($batch->status !== 'draft') {
@@ -224,23 +312,29 @@ class ScheduleController extends Controller
             'notes' => ['nullable', 'string', 'max:255'],
         ]);
 
-        $staff = Staff::findOrFail($data['staff_id']);
+        DB::transaction(function () use ($assignment, $scheduler, $data) {
+            $staff = Staff::lockForUpdate()->findOrFail($data['staff_id']);
+            $assignment = ScheduleAssignment::lockForUpdate()->findOrFail($assignment->id);
+            $date = $assignment->schedule_date->toDateString();
+            $availability = Availability::availableOn($date)->where('staff_id', $staff->id)->lockForUpdate()->first();
 
-        if ($scheduler->hasOverlap(
-            $staff->id,
-            $assignment->schedule_date->toDateString(),
-            $assignment->shift,
-            $assignment->id
-        )) {
-            return back()->withErrors([
-                'staff_id' => "Staf {$staff->name} sudah memiliki jadwal lain yang bentrok pada tanggal tersebut.",
+            if (!$staff->is_active || !$availability) {
+                throw ValidationException::withMessages([
+                    'staff_id' => "{$staff->name} harus aktif dan berstatus Tersedia pada tanggal {$date} untuk ditugaskan.",
+                ]);
+            }
+
+            if ($scheduler->hasOverlap($staff->id, $date, $assignment->shift, $assignment->id)) {
+                throw ValidationException::withMessages([
+                    'staff_id' => "Staf {$staff->name} sudah memiliki jadwal lain yang bentrok pada tanggal tersebut.",
+                ]);
+            }
+
+            $assignment->update([
+                'staff_id' => $staff->id,
+                'notes' => $data['notes'] ?? null,
             ]);
-        }
-
-        $assignment->update([
-            'staff_id' => $staff->id,
-            'notes' => $data['notes'] ?? null,
-        ]);
+        }, 3);
 
         return back()->with('success', 'Penugasan staf berhasil diperbarui.');
     }

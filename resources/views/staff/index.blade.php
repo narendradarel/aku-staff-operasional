@@ -47,6 +47,7 @@
                     </tr>@endforelse
                 </tbody>
             </table>
-        </div>{{ $staff->links() }}
+        </div>
+        {{ $staff->links('staff.pagination') }}
     </div>
 @endsection
