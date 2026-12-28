@@ -9,7 +9,7 @@
     <meta name="viewport"
           content="width=device-width, initial-scale=1">
 
-    <title>Laporan Penjadwalan Cleaning Service</title>
+    <title>Laporan Penjadwalan Layanan Kebersihan</title>
 
     <link rel="stylesheet"
           href="{{ asset('css/app.css') }}">
@@ -136,7 +136,7 @@
 
             <h1>
 
-                Laporan Penjadwalan Cleaning Service
+                Laporan Penjadwalan Layanan Kebersihan
 
             </h1>
 
@@ -174,9 +174,7 @@
 
                 <b>
 
-                    {{ $status === 'all'
-                        ? 'DRAFT & PUBLISHED'
-                        : strtoupper($status) }}
+                    {{ strtoupper(__('status.'.$status)) }}
 
                 </b>
 
@@ -229,7 +227,7 @@
 
         <div class="alert warn" style="margin-bottom:18px">
 
-            Laporan ini dapat memuat jadwal draft yang belum
+            Laporan ini dapat memuat jadwal draf yang belum
             menjadi penugasan resmi staf.
 
         </div>
@@ -621,7 +619,7 @@
 
                             <td>
 
-                                {{ strtoupper($item->status) }}
+                                {{ strtoupper(__('status.'.$item->status)) }}
 
                             </td>
 

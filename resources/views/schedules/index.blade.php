@@ -1,10 +1,10 @@
 @extends('layouts.app')
-@section('title', 'Generate & Jadwal')
+@section('title', 'Buat Jadwal')
 @section('content')
 <div class="heading">
     <div>
         <p class="eyebrow">PENJADWALAN OTOMATIS</p>
-        <h1>Generate &amp; Jadwal Shift</h1>
+        <h1>Buat &amp; Kelola Jadwal Shift</h1>
         <p>Susun penjadwalan berdasarkan matriks kebutuhan lokasi dan laporan ketersediaan harian staf.</p>
     </div>
     <div class="actions">
@@ -16,13 +16,15 @@
 </div>
 
 
-<div class="two-col">
+<div class="schedule-top">
     <div class="panel">
-        <h2>Buat Batch Penjadwalan Baru</h2>
-        <form method="POST" action="{{ route('schedules.batches.store') }}">
+        <h2>Buat Periode Jadwal Baru</h2>
+        <form method="POST" action="{{ route('schedules.batches.store') }}" class="batch-form">
             @csrf
-            <label for="title">Nama Periode / Batch</label>
+            <div class="batch-form-title">
+                <label for="title">Nama Periode Jadwal</label>
             <input id="title" type="text" name="title" value="{{ old('title', 'Jadwal Operasional Minggu Ini') }}" required>
+            </div>
 
             <div class="form-grid">
                 <div>
@@ -35,25 +37,25 @@
                 </div>
             </div>
 
-            <button type="submit" class="btn primary top-gap">Generate Jadwal Otomatis</button>
+            <button type="submit" class="btn primary top-gap">Buat Jadwal Otomatis</button>
         </form>
     </div>
 
     <div class="panel">
         <div class="panel-head batch-list-heading">
             <div>
-                <h2>Daftar Batch Jadwal</h2>
-                <p class="muted small">Pilih batch untuk memuat detail jadwal di bawah.</p>
+                <h2>Daftar Periode Jadwal</h2>
+                <p class="muted small">Pilih periode untuk memuat detail jadwal di bawah.</p>
             </div>
             @if($selectedBatch)
-                <span class="selection-hint">✓ Batch aktif: <b>{{ $selectedBatch->title }}</b></span>
+                <span class="selection-hint">✓ Periode aktif: <b>{{ $selectedBatch->title }}</b></span>
             @endif
         </div>
         <div class="table-wrap batch-table">
             <table>
                 <thead>
                     <tr>
-                        <th>Periode Batch</th>
+                        <th>Periode Jadwal</th>
                         <th>Rentang Tanggal</th>
                         <th>Status</th>
                         <th>Aksi</th>
@@ -69,30 +71,31 @@
                                     <span class="sub selected-row-label">Sedang dibuka di bawah</span>
                                 @endif
                             </td>
-                            <td>{{ $b->start_date->format('d M Y') }} – {{ $b->end_date->format('d M Y') }}</td>
-                            <td><span class="pill {{ $b->status }}">{{ strtoupper($b->status) }}</span></td>
+                            <td>{{ $b->start_date->translatedFormat('d M Y') }} – {{ $b->end_date->translatedFormat('d M Y') }}</td>
+                            <td><span class="pill {{ $b->status }}">{{ strtoupper(__('status.'.$b->status)) }}</span></td>
                             <td>
                                 <div class="actions">
                                     @if($selectedBatch?->id === $b->id)
                                         <span class="btn small selected-batch" aria-current="page">✓ Sedang Dibuka</span>
                                     @else
                                         <a href="{{ route('schedules.index', ['batch_id' => $b->id]) }}" class="btn small">
-                                            Buka Batch →
+                                            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>
+                                            Buka Jadwal
                                         </a>
                                     @endif
                                     <form method="POST" action="{{ route('schedules.batches.destroy', $b) }}"
-                                          data-confirm="Hapus batch &quot;{{ $b->title }}&quot; beserta semua penugasan staf di dalamnya?"
+                                          data-confirm="Hapus periode &quot;{{ $b->title }}&quot; beserta semua penugasan staf di dalamnya?"
                                           onsubmit="return confirm(this.dataset.confirm)">
                                         @csrf
                                         @method('DELETE')
-                                        <button type="submit" class="btn small danger-outline" title="Hapus batch"
-                                                aria-label="Hapus batch {{ $b->title }}">&times;</button>
+                                        <button type="submit" class="btn small danger-outline" title="Hapus periode jadwal"
+                                                aria-label="Hapus periode {{ $b->title }}">Hapus</button>
                                     </form>
                                 </div>
                             </td>
                         </tr>
                     @empty
-                        <tr><td colspan="4" class="empty">Belum ada batch penjadwalan.</td></tr>
+                        <tr><td colspan="4" class="empty">Belum ada periode jadwal.</td></tr>
                     @endforelse
                 </tbody>
             </table>
@@ -108,19 +111,20 @@
     <div class="panel">
         <div class="panel-head">
             <div>
-                <p class="eyebrow batch-detail-label">BATCH AKTIF · DETAIL YANG SEDANG DITAMPILKAN</p>
-                <h2>{{ $selectedBatch->title }} <span class="pill {{ $selectedBatch->status }}">{{ strtoupper($selectedBatch->status) }}</span></h2>
+                <p class="eyebrow batch-detail-label">PERIODE AKTIF · DETAIL YANG SEDANG DITAMPILKAN</p>
+                <h2>{{ $selectedBatch->title }} <span class="pill {{ $selectedBatch->status }}">{{ strtoupper(__('status.'.$selectedBatch->status)) }}</span></h2>
                 <p class="muted small">
-                    Periode {{ $selectedBatch->start_date->format('d M Y') }} s.d. {{ $selectedBatch->end_date->format('d M Y') }}
-                    · Terisi {{ $filledCount }} dari {{ $requiredTotal }} kebutuhan slot ({{ $percent }}%)
+                    Periode {{ $selectedBatch->start_date->translatedFormat('d M Y') }} s.d. {{ $selectedBatch->end_date->translatedFormat('d M Y') }}
+                    · Terisi {{ $filledCount }} dari {{ $requiredTotal }} posisi yang dibutuhkan ({{ $percent }}%)
                 </p>
-                <p class="batch-context-note">Semua filter, slot kosong, dan aksi penempatan di bawah berlaku untuk batch ini.</p>
+                <p class="batch-context-note">Semua filter, posisi kosong, dan aksi penempatan di bawah berlaku untuk periode ini.</p>
             </div>
             <div class="actions">
                 @if($selectedBatch->status === 'draft')
-                    <form method="POST" action="{{ route('schedules.batches.regenerate', $selectedBatch) }}">
+                    <form method="POST" action="{{ route('schedules.batches.regenerate', $selectedBatch) }}"
+                          onsubmit="return confirm('Susun ulang jadwal? Semua penugasan pada periode ini, termasuk yang Anda pilih sendiri, akan dihapus lalu disusun ulang otomatis.')">
                         @csrf
-                        <button type="submit" class="btn">Generate Ulang</button>
+                        <button type="submit" class="btn">Susun Ulang</button>
                     </form>
                     <form method="POST" action="{{ route('schedules.batches.publish', $selectedBatch) }}" onsubmit="return confirm('Publikasikan jadwal ini agar dapat dilihat staf?')">
                         @csrf
@@ -137,12 +141,12 @@
         {{-- Peringatan kontekstual: dihitung ulang setiap render, hilang otomatis saat kebutuhan terpenuhi --}}
         @if($shortageSlots)
             <div class="alert warn">
-                <strong>Kekurangan personel: {{ collect($shortageSlots)->sum('shortage') }} posisi di {{ count($shortageSlots) }} slot belum terisi.</strong>
+                <strong>Kekurangan personel: {{ collect($shortageSlots)->sum('shortage') }} posisi di {{ count($shortageSlots) }} jadwal shift belum terisi.</strong>
                 <ul>
                     @foreach($shortageSlots as $slot)
                         <li>
                             <span>{{ $slot['date'] }} · {{ $slot['location'] }} ({{ $slot['shift'] }}): kurang {{ $slot['shortage'] }} dari {{ $slot['required'] }} personel.</span>
-                            <button type="button" class="btn small primary" onclick="openAssignModal(@js($slot))">＋ Assign Staf</button>
+                            <button type="button" class="btn small primary" onclick="openAssignModal(@js($slot))">＋ Tugaskan Staf</button>
                         </li>
                     @endforeach
                 </ul>
@@ -162,9 +166,9 @@
                     @endforeach
                 </select>
             </label>
-            <button type="submit" class="btn">Filter</button>
+            <button type="submit" class="btn">Terapkan</button>
             @if($filterDate !== '' || $filterLocation !== '')
-                <a href="{{ route('schedules.index', ['batch_id' => $selectedBatch->id]) }}" class="btn subtle">Reset</a>
+                <a href="{{ route('schedules.index', ['batch_id' => $selectedBatch->id]) }}" class="btn subtle">Atur Ulang</a>
             @endif
         </form>
 
@@ -212,18 +216,31 @@
                             </td>
                             <td>
                                 @if($slot['shortage'] > 0)
-                                    <button type="button" class="btn small primary" onclick="openAssignModal(@js($rowSlot))">＋ Assign Staf</button>
+                                    <button type="button" class="btn small primary" onclick="openAssignModal(@js($rowSlot))">＋ Tugaskan Staf</button>
                                 @endif
                                 @if($slot['assignments']->isNotEmpty())
-                                <button type="button" class="btn small"
-                                    onclick="openEditModal({{ $item->id }}, {{ $item->staff_id }}, @js($slot['date']), @js($item->notes ?? ''))">
+                                @php
+                                    $editSlot = [
+                                        'date' => $slot['date'],
+                                        'location' => $slot['location'],
+                                        'shift' => $slot['shift'],
+                                        'assignments' => $slot['assignments']->map(fn ($assignment) => [
+                                            'id' => $assignment->id,
+                                            'staff_id' => $assignment->staff_id,
+                                            'code' => $assignment->staff->code,
+                                            'name' => $assignment->staff->name,
+                                            'notes' => $assignment->notes,
+                                        ])->values(),
+                                    ];
+                                @endphp
+                                <button type="button" class="btn small" onclick="openEditModal(@js($editSlot))">
                                     Ganti Staf
                                 </button>
                                 @endif
                             </td>
                         </tr>
                     @empty
-                        <tr><td colspan="6" class="empty">Belum ada slot kebutuhan pada filter ini.</td></tr>
+                        <tr><td colspan="6" class="empty">Belum ada kebutuhan staf pada filter ini.</td></tr>
                     @endforelse
                 </tbody>
             </table>
@@ -233,32 +250,46 @@
     <dialog id="editAssignmentDialog" class="dialog">
         <div class="dialog-head">
             <h3>Ubah Penugasan Staf</h3>
-            <button type="button" class="btn small subtle" onclick="document.getElementById('editAssignmentDialog').close()">&times;</button>
+            <button type="button" class="btn dialog-close" onclick="document.getElementById('editAssignmentDialog').close()"><span aria-hidden="true">✕</span> Tutup</button>
         </div>
         <form id="editAssignmentForm" method="POST">
             @csrf
             @method('PUT')
-            <label for="edit_staff_search">Cari staf pengganti</label>
-            <input id="edit_staff_search" type="search" placeholder="Ketik nama atau kode staf"
-                   autocomplete="off" oninput="filterReplacementStaff()" autofocus>
-            <label for="modal_staff_id">Pilih Personel Pengganti</label>
-            <select id="modal_staff_id" name="staff_id" required></select>
-            <p class="muted small">Pilihan mencakup staf aktif berstatus Tersedia pada <b id="edit_shift_date"></b>.</p>
+            <div id="editContext" class="assign-context"></div>
+
+            <label for="edit_assignment">Staf yang diganti</label>
+            <select id="edit_assignment" onchange="selectReplacedStaff()"></select>
+
+            <label id="combo_label" for="combo_toggle">Pilih staf pengganti</label>
+            <div class="combo" id="combo">
+                <button type="button" id="combo_toggle" class="combo-toggle" aria-expanded="false"
+                        aria-controls="combo_panel" onclick="toggleCombo()">
+                    <span id="combo_value"></span>
+                    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+                </button>
+                <div id="combo_panel" class="combo-panel" hidden>
+                    <input id="edit_staff_search" type="search" placeholder="Cari nama atau kode staf"
+                           aria-label="Cari staf pengganti" autocomplete="off" oninput="renderReplacementOptions()">
+                    <div id="combo_options" class="combo-options"></div>
+                </div>
+            </div>
+            <input type="hidden" id="modal_staff_id" name="staff_id">
+            <p class="muted small">Pilihan hanya berisi staf berstatus Tersedia pada tanggal ini yang belum ada di shift ini.</p>
 
             <label for="modal_notes">Catatan Penyesuaian</label>
             <input id="modal_notes" type="text" name="notes" placeholder="Alasan penggantian (opsional)">
 
-            <div class="actions top-gap">
-                <button id="edit_assignment_submit" type="submit" class="btn primary">Simpan Perubahan</button>
+            <div class="actions dialog-actions top-gap">
                 <button type="button" class="btn subtle" onclick="document.getElementById('editAssignmentDialog').close()">Batal</button>
+                <button id="edit_assignment_submit" type="submit" class="btn primary">Simpan Perubahan</button>
             </div>
         </form>
     </dialog>
 
     <dialog id="assignStaffDialog" class="dialog assign-dialog">
         <div class="dialog-head">
-            <h3>Assign Staf Manual</h3>
-            <button type="button" class="btn small subtle" onclick="document.getElementById('assignStaffDialog').close()">&times;</button>
+            <h3>Tugaskan Staf Secara Manual</h3>
+            <button type="button" class="btn dialog-close" onclick="document.getElementById('assignStaffDialog').close()"><span aria-hidden="true">✕</span> Tutup</button>
         </div>
         <div id="assignContext" class="assign-context"></div>
         <form method="POST" action="{{ route('schedules.batches.assign', $selectedBatch) }}">
@@ -280,14 +311,18 @@
                     <input id="assign_search" type="search" placeholder="Ketik nama atau kode" oninput="updateAssignCandidates()">
                 </label>
             </div>
+            <div id="assign_empty_help" class="alert warn assign-empty" hidden>
+                <span>Belum ada staf yang bisa dipilih. Ketersediaan mungkin belum diisi, atau staf yang tersedia sudah punya jadwal bentrok.</span>
+                <a id="assign_availability_link" class="btn primary">Isi Ketersediaan</a>
+            </div>
             <div id="assign_candidates" class="candidate-list" onchange="updateAssignCandidates()"></div>
             <p id="assign_selection" class="muted small" role="status"></p>
             <p class="muted small">Hanya staf berstatus Tersedia tanpa jadwal bentrok pada tanggal shift yang dapat dipilih.</p>
             <label for="assign_notes">Catatan Penempatan</label>
             <input id="assign_notes" type="text" name="notes" maxlength="255" placeholder="Catatan untuk semua staf terpilih (opsional)">
-            <div class="actions top-gap">
-                <button id="assign_submit" type="submit" class="btn primary" disabled>Simpan Penempatan</button>
+            <div class="actions dialog-actions top-gap">
                 <button type="button" class="btn subtle" onclick="document.getElementById('assignStaffDialog').close()">Batal</button>
+                <button id="assign_submit" type="submit" class="btn primary" disabled>Simpan Penempatan</button>
             </div>
         </form>
     </dialog>
@@ -356,43 +391,114 @@
                     </span>
                 </label>`).join('') + '<p class="empty" hidden>Tidak ada staf yang cocok dengan filter.</p>';
             box.scrollTop = 0;
+            document.getElementById('assign_empty_help').hidden =
+                (candidateSlots[key] || []).some(s => s.status === 'available' && !s.conflict);
+            document.getElementById('assign_availability_link').href =
+                `{{ route('availability.index') }}?date=${encodeURIComponent(slot.date)}`;
             updateAssignCandidates();
             document.getElementById('assignStaffDialog').showModal();
         }
 
-        function filterReplacementStaff(selectedId = document.getElementById('modal_staff_id').value) {
-            const search = document.getElementById('edit_staff_search').value.trim().toLowerCase();
-            const select = document.getElementById('modal_staff_id');
-            const matches = replacementStaff.filter(person => `${person.name} ${person.code}`.toLowerCase().includes(search));
-            let placeholder = 'Pilih staf tersedia';
-            if (replacementStaff.length === 0) {
-                placeholder = 'Tidak ada staf tersedia pada tanggal ini';
-            } else if (matches.length === 0) {
-                placeholder = 'Tidak ada nama atau kode yang cocok';
-            }
+        let editAssignments = [];
 
-            select.replaceChildren(new Option(placeholder, ''));
-            for (const person of matches) {
-                select.add(new Option(`${person.code} — ${person.name}`, person.id));
-            }
-
-            if (matches.some(person => String(person.id) === String(selectedId))) {
-                select.value = selectedId;
-            }
-
-            document.getElementById('edit_assignment_submit').disabled = matches.length === 0;
+        function chooseReplacement(id, label) {
+            document.getElementById('modal_staff_id').value = id;
+            document.getElementById('combo_value').textContent = label;
+            document.getElementById('edit_assignment_submit').disabled = id === '';
         }
 
-        function openEditModal(assignmentId, staffId, date, notes) {
+        function toggleCombo(open = document.getElementById('combo_panel').hidden) {
+            document.getElementById('combo_panel').hidden = !open;
+            document.getElementById('combo_toggle').setAttribute('aria-expanded', open);
+
+            if (open) {
+                const search = document.getElementById('edit_staff_search');
+                search.value = '';
+                renderReplacementOptions();
+                search.focus();
+                document.getElementById('combo').scrollIntoView({block: 'nearest'});
+            }
+        }
+
+        function renderReplacementOptions() {
+            const term = document.getElementById('edit_staff_search').value.trim().toLowerCase();
+            const current = editAssignments[document.getElementById('edit_assignment').selectedIndex];
+            const assignedIds = editAssignments.map(assignment => String(assignment.staff_id));
+            const choices = replacementStaff
+                .filter(person => !assignedIds.includes(String(person.id)))
+                .map(person => ({id: person.id, label: `${person.code} — ${person.name}`}));
+
+            if (replacementStaff.some(person => String(person.id) === String(current.staff_id))) {
+                choices.unshift({id: current.staff_id, label: `Tetap ${current.name} (hanya ubah catatan)`});
+            }
+
+            const matches = choices.filter(choice => choice.label.toLowerCase().includes(term));
+            const list = document.getElementById('combo_options');
+
+            list.replaceChildren(...matches.map(choice => {
+                const option = document.createElement('button');
+                option.type = 'button';
+                option.className = 'combo-option';
+                option.textContent = choice.label;
+                option.addEventListener('click', () => {
+                    chooseReplacement(choice.id, choice.label);
+                    toggleCombo(false);
+                    document.getElementById('combo_toggle').focus();
+                });
+                return option;
+            }));
+
+            if (matches.length === 0) {
+                const empty = document.createElement('p');
+                empty.className = 'empty';
+                empty.textContent = choices.length ? 'Tidak ada nama atau kode yang cocok.' : 'Tidak ada staf pengganti yang tersedia.';
+                list.append(empty);
+            }
+        }
+
+        function selectReplacedStaff() {
+            const current = editAssignments[document.getElementById('edit_assignment').selectedIndex];
             const form = document.getElementById('editAssignmentForm');
-            form.action = '{{ route('schedules.assignments.update', ['assignment' => '__ID__']) }}'.replace('__ID__', assignmentId);
-            replacementStaff = replacementStaffByDate[date] || [];
-            document.getElementById('edit_staff_search').value = '';
-            document.getElementById('edit_shift_date').textContent = date;
-            filterReplacementStaff(staffId);
-            document.getElementById('modal_notes').value = notes;
+            form.action = '{{ route('schedules.assignments.update', ['assignment' => '__ID__']) }}'.replace('__ID__', current.id);
+            document.getElementById('modal_notes').value = current.notes ?? '';
+            chooseReplacement('', 'Pilih staf pengganti');
+            toggleCombo(false);
+        }
+
+        function openEditModal(slot) {
+            editAssignments = slot.assignments;
+            replacementStaff = replacementStaffByDate[slot.date] || [];
+            document.getElementById('editContext').innerHTML = `
+                <b>${esc(slot.date)} · ${esc(slot.location)}</b>
+                <span>${esc(slot.shift)}</span>`;
+            document.getElementById('edit_assignment')
+                .replaceChildren(...editAssignments.map(a => new Option(`${a.code} — ${a.name}`, a.id)));
+            selectReplacedStaff();
             document.getElementById('editAssignmentDialog').showModal();
         }
+
+        const combo = document.getElementById('combo');
+
+        combo.addEventListener('keydown', event => {
+            if (document.getElementById('combo_panel').hidden) {
+                return;
+            }
+
+            if (event.key === 'Escape') {
+                event.preventDefault();
+                toggleCombo(false);
+                document.getElementById('combo_toggle').focus();
+            } else if (event.key === 'Enter' && event.target.id === 'edit_staff_search') {
+                event.preventDefault();
+                combo.querySelector('.combo-option')?.click();
+            }
+        });
+
+        document.getElementById('editAssignmentDialog').addEventListener('click', event => {
+            if (!combo.contains(event.target) && !event.target.closest('label')) {
+                toggleCombo(false);
+            }
+        });
     </script>
 @endif
 @endsection

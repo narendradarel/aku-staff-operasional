@@ -132,7 +132,7 @@ class ScheduleController extends Controller
                     'conflict' => $conflict,
                 ];
             })->sortBy(fn ($staff) => [
-                $staff['conflict'] ? 1 : 0,
+                ! $staff['conflict'] && $staff['status'] === 'available' ? 0 : 1,
                 $staff['status'] === 'available' ? 0 : 1,
                 $staff['name'],
             ])->values()->all();
@@ -177,7 +177,7 @@ class ScheduleController extends Controller
             $date = $data['schedule_date'];
 
             if ($date < $lockedBatch->start_date->toDateString() || $date > $lockedBatch->end_date->toDateString()) {
-                throw ValidationException::withMessages(['schedule_date' => 'Tanggal penempatan berada di luar periode batch.']);
+                throw ValidationException::withMessages(['schedule_date' => 'Tanggal penempatan berada di luar periode jadwal.']);
             }
 
             $staff = Staff::whereKey($data['staff_ids'])
@@ -204,8 +204,8 @@ class ScheduleController extends Controller
 
             if ($staff->count() > $remaining) {
                 $message = $remaining === 0
-                    ? 'Slot ini sudah penuh atau tidak memiliki kebutuhan staf.'
-                    : "Slot ini hanya membutuhkan {$remaining} staf lagi.";
+                    ? 'Shift ini sudah penuh atau tidak memiliki kebutuhan staf.'
+                    : "Shift ini hanya membutuhkan {$remaining} staf lagi.";
 
                 throw ValidationException::withMessages(['staff_ids' => $message]);
             }
@@ -277,7 +277,7 @@ class ScheduleController extends Controller
 
         $result = $scheduler->generateForBatch($batch);
 
-        return $this->redirectWithGenerationResult($batch, $result, 'Batch jadwal dibuat');
+        return $this->redirectWithGenerationResult($batch, $result, 'Periode jadwal dibuat');
     }
 
     public function destroyBatch(ScheduleBatch $batch): RedirectResponse
@@ -288,13 +288,13 @@ class ScheduleController extends Controller
             $batchToDelete->delete();
         });
 
-        return redirect()->route('schedules.index')->with('success', "Batch jadwal \"{$batch->title}\" berhasil dihapus.");
+        return redirect()->route('schedules.index')->with('success', "Periode jadwal \"{$batch->title}\" berhasil dihapus.");
     }
 
     public function regenerate(ScheduleBatch $batch, SchedulingService $scheduler): RedirectResponse
     {
         if ($batch->status !== 'draft') {
-            return back()->withErrors(['batch' => 'Hanya batch berstatus draft yang dapat di-generate ulang.']);
+            return back()->withErrors(['batch' => 'Hanya jadwal berstatus draf yang dapat disusun ulang.']);
         }
 
         $result = $scheduler->generateForBatch($batch);
@@ -342,7 +342,7 @@ class ScheduleController extends Controller
     public function publish(Request $request, ScheduleBatch $batch): RedirectResponse
     {
         if ($batch->assignments()->count() === 0) {
-            return back()->withErrors(['batch' => 'Tidak dapat mempublikasikan batch yang belum memiliki penugasan.']);
+            return back()->withErrors(['batch' => 'Tidak dapat mempublikasikan periode jadwal yang belum memiliki penugasan.']);
         }
 
         DB::transaction(function () use ($request, $batch) {
@@ -360,7 +360,7 @@ class ScheduleController extends Controller
             ]);
         });
 
-        return back()->with('success', 'Batch jadwal berhasil dipublikasikan ke Portal Staf.');
+        return back()->with('success', 'Jadwal berhasil dipublikasikan ke Portal Staf.');
     }
 
     public function print(Request $request): View
@@ -382,7 +382,7 @@ class ScheduleController extends Controller
     {
         $redirect = redirect()
             ->route('schedules.index', ['batch_id' => $batch->id])
-            ->with('success', "{$prefix} ({$result['created']} dari {$result['required']} slot terisi).");
+            ->with('success', "{$prefix} ({$result['created']} dari {$result['required']} posisi terisi).");
 
         if (!empty($result['shortages'])) {
             $redirect->with('shortages', $result['shortages']);

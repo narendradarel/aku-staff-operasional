@@ -1,9 +1,9 @@
 @extends('layouts.app')
-@section('title', $location->exists ? 'Edit Lokasi' : 'Tambah Lokasi')
+@section('title', $location->exists ? 'Ubah Lokasi' : 'Tambah Lokasi')
 @section('content')
     <div class="heading">
         <div>
-            <h1>{{ $location->exists ? 'Edit Lokasi' : 'Tambah Lokasi' }}</h1>
+            <h1>{{ $location->exists ? 'Ubah Lokasi' : 'Tambah Lokasi' }}</h1>
             <p>Nama lokasi dan informasi tambahan.</p>
         </div>
     </div>

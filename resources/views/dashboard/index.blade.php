@@ -1,22 +1,51 @@
 @extends('layouts.app')
-@section('title', 'Dashboard')
+@section('title', 'Beranda')
 @section('content')
     <div class="heading">
         <div>
             <p class="eyebrow">RINGKASAN OPERASIONAL</p>
-            <h1>Dashboard</h1>
+            <h1>Beranda</h1>
             <p>Pantau data ketersediaan dan penugasan staf pada
                 {{ \Carbon\Carbon::parse($date)->translatedFormat('d F Y') }}.</p>
-        </div>@if(Route::has('schedules.index'))<a class="btn primary" href="{{ route('schedules.index') }}">✣ Generate
+        </div>@if(Route::has('schedules.index'))<a class="btn primary" href="{{ route('schedules.index') }}">✣ Buat
         Jadwal</a>@endif
     </div>
+    <details class="panel guide" id="usage_guide" open>
+        <summary>Baru pertama kali? Ikuti urutan kerja ini</summary>
+        <ol>
+            @foreach([
+                ['staff.index', 'Data Staf', 'Daftarkan petugas beserta akunnya.'],
+                ['locations.index', 'Lokasi Kerja', 'Tambahkan tempat penugasan.'],
+                ['shifts.index', 'Jam Shift', 'Atur jam mulai dan selesai.'],
+                ['requirements.index', 'Kebutuhan Staf', 'Isi jumlah staf per lokasi dan shift.'],
+                ['availability.index', 'Ketersediaan', 'Catat siapa yang bisa bertugas.'],
+                ['schedules.index', 'Buat Jadwal', 'Susun jadwal secara otomatis.'],
+                ['schedules.index', 'Publikasikan', 'Periksa, lalu tampilkan ke staf.'],
+            ] as [$route, $label, $description])
+                <li>
+                    <a href="{{ route($route) }}">
+                        <span class="guide-number">{{ $loop->iteration }}</span>
+                        <b>{{ $label }}</b>
+                        <small>{{ $description }}</small>
+                    </a>
+                </li>
+            @endforeach
+        </ol>
+    </details>
+    <script>
+        const usageGuide = document.getElementById('usage_guide');
+        usageGuide.open = localStorage.getItem('usageGuideClosed') !== '1';
+        usageGuide.addEventListener('toggle', () => localStorage.setItem('usageGuideClosed', usageGuide.open ? '0' : '1'));
+    </script>
     <div class="stat-grid">
-        <div class="stat"><span>Staf Aktif</span><b>{{ $staffCount }}</b><small>Master data staf</small></div>
-        <div class="stat"><span>Tersedia Hari Ini</span><b>{{ $availableCount }}</b><small>Status laporan harian</small>
-        </div>
-        <div class="stat"><span>Penugasan Hari Ini</span><b>{{ $assignmentCount }}</b><small>Draft + terpublikasi</small>
-        </div>
-        <div class="stat"><span>Draft Menunggu Publikasi</span><b>{{ $draftCount }}</b><small>Perlu ditinjau</small></div>
+        @foreach([
+            [route('staff.index'), 'Staf Aktif', $staffCount, 'Data induk staf', 'Lihat data staf'],
+            [route('availability.index', ['date' => $date]), 'Tersedia Hari Ini', $availableCount, 'Status laporan harian', 'Lihat ketersediaan'],
+            [route('schedules.index', ['date' => $date]), 'Penugasan Hari Ini', $assignmentCount, 'Draf + terpublikasi', 'Lihat jadwal'],
+            [route('schedules.index'), 'Draf Menunggu Publikasi', $draftCount, 'Perlu ditinjau', 'Tinjau jadwal'],
+        ] as [$url, $label, $value, $note, $action])
+            <a class="stat stat-link" href="{{ $url }}"><span>{{ $label }}</span><b>{{ $value }}</b><small>{{ $note }}</small><em>{{ $action }} →</em></a>
+        @endforeach
     </div>
     <div class="panel">
         <h2>Pemenuhan Kebutuhan Staf</h2>
@@ -51,11 +80,11 @@
                                 ({{ substr($assignment->shift->start_time, 0, 5) }}–{{ substr($assignment->shift->end_time, 0, 5) }})
                             </td>
                             <td><span
-                                    class="pill {{ $assignment->status }}">{{ $assignment->status === 'draft' ? 'Draft' : 'Dipublikasikan' }}</span>
+                                    class="pill {{ $assignment->status }}">{{ $assignment->status === 'draft' ? 'Draf' : 'Terpublikasi' }}</span>
                             </td>
                         </tr>
                     @empty<tr>
-                        <td colspan="4" class="empty">Belum ada penugasan hari ini. Buka menu Generate & Jadwal.</td>
+                        <td colspan="4" class="empty">Belum ada penugasan hari ini. Buka menu Buat Jadwal.</td>
                     </tr>@endforelse
                 </tbody>
             </table>

@@ -14,7 +14,7 @@
                 Halaman ini memerlukan izin berbeda.</p>
             <div class="actions">
                 <a class="btn primary" href="{{ route(auth()->user()->role === 'admin' ? 'dashboard' : 'staff-portal.index') }}">
-                    {{ auth()->user()->role === 'admin' ? 'Ke Dashboard' : 'Ke Jadwal Saya' }}
+                    {{ auth()->user()->role === 'admin' ? 'Ke Beranda' : 'Ke Jadwal Saya' }}
                 </a>
                 <form method="post" action="{{ route('logout') }}">
                     @csrf

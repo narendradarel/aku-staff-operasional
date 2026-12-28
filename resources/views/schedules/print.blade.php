@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Jadwal Cleaning Service - {{ $date }}</title>
+    <title>Jadwal Layanan Kebersihan - {{ $date }}</title>
     <link rel="stylesheet" href="{{ asset('css/app.css') }}">
     <style>
         @media print {
@@ -18,7 +18,7 @@
              alt="Logo PT Artha Kembar Utama" width="72" height="72">
         <div>
             <p class="eyebrow">PT ARTHA KEMBAR UTAMA — AKU STAFFOPS</p>
-            <h1>Jadwal Operasional Cleaning Service</h1>
+            <h1>Jadwal Operasional Layanan Kebersihan</h1>
             <p>Tanggal Operasional: <b>{{ $date }}</b></p>
         </div>
         <div class="actions">
@@ -50,7 +50,7 @@
                             <td>{{ substr($item->shift->start_time, 0, 5) }} – {{ substr($item->shift->end_time, 0, 5) }}</td>
                             <td>{{ $item->staff->code }}</td>
                             <td><b>{{ $item->staff->name }}</b></td>
-                            <td><span class="pill {{ $item->status }}">{{ strtoupper($item->status) }}</span></td>
+                            <td><span class="pill {{ $item->status }}">{{ strtoupper(__('status.'.$item->status)) }}</span></td>
                             <td>{{ $item->notes ?? '-' }}</td>
                         </tr>
                     @empty

@@ -1,11 +1,11 @@
 @extends('layouts.app')
-@section('title', 'Definisi Shift')
+@section('title', 'Jam Shift')
 @section('content')
     <div class="heading">
         <div>
             <p class="eyebrow">KONFIGURASI OPERASIONAL</p>
-            <h1>Definisi Shift</h1>
-            <p>Atur jam shift. Shift yang melewati tengah malam didukung oleh validasi konflik.</p>
+            <h1>Jam Shift</h1>
+            <p>Atur jam shift. Shift yang melewati tengah malam didukung oleh pengecekan bentrok jadwal.</p>
         </div><a class="btn primary" href="{{ route('shifts.create') }}">＋ Tambah Shift</a>
     </div>
     <div class="panel">
@@ -28,7 +28,7 @@
                         <td><span
                                 class="pill {{ $shift->is_active ? 'published' : 'cancelled' }}">{{ $shift->is_active ? 'Aktif' : 'Nonaktif' }}</span>
                         </td>
-                        <td><a class="btn small" href="{{ route('shifts.edit', $shift) }}">Edit</a></td>
+                        <td><a class="btn small" href="{{ route('shifts.edit', $shift) }}">Ubah</a></td>
                 </tr>@endforeach
                 </tbody>
             </table>

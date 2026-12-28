@@ -3,7 +3,7 @@
 @section('content')
 <div class="heading">
     <div>
-        <p class="eyebrow">MONITORING HARIAN</p>
+        <p class="eyebrow">PEMANTAUAN HARIAN</p>
         <h1>Ketersediaan Staf</h1>
         <p>Admin memperbarui status berdasarkan laporan staf harian. Sumber laporan dapat berasal dari komunikasi operasional.</p>
     </div>
@@ -38,6 +38,10 @@
         @csrf
         @method('PUT')
         <input type="hidden" name="date" value="{{ $date }}">
+        <div class="bulk-bar">
+            <button type="button" class="btn" id="mark_all_available">✓ Tandai semua Tersedia</button>
+            <span class="muted small" id="mark_all_status" role="status">Hanya mengubah staf yang Belum Dilaporkan pada daftar ini.</span>
+        </div>
         <div class="table-wrap">
             <table>
                 <thead>
@@ -109,12 +113,24 @@
                 </tbody>
             </table>
         </div>
-        <button class="btn primary top-gap" type="submit">Simpan Ketersediaan Harian</button>
+        <div class="save-bar">
+            <button class="btn primary" type="submit">Simpan Ketersediaan Harian</button>
+        </div>
     </form>
 </div>
 
 
 <div class="note top-gap">
-    Jika staf mendadak izin setelah dijadwalkan, ubah statusnya kemudian periksa ulang draft atau jadwal publikasi. Sistem tidak diam-diam menghapus jadwal lama.
+    Jika staf mendadak izin setelah dijadwalkan, ubah statusnya kemudian periksa ulang draf atau jadwal terpublikasi. Sistem tidak diam-diam menghapus jadwal lama.
 </div>
+<script>
+    document.getElementById('mark_all_available').addEventListener('click', () => {
+        const unreported = [...document.querySelectorAll('select[name^="records["]')]
+            .filter(select => select.value === 'unknown');
+        unreported.forEach(select => select.value = 'available');
+        document.getElementById('mark_all_status').textContent = unreported.length
+            ? `${unreported.length} staf ditandai Tersedia. Klik "Simpan Ketersediaan Harian" agar tersimpan.`
+            : 'Tidak ada staf berstatus Belum Dilaporkan.';
+    });
+</script>
 @endsection
