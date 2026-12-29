@@ -14,16 +14,16 @@
     @php
         $user = auth()->user();
         $navigation = $user->role === 'admin' ? [
-            ['dashboard', 'dashboard', '▦', 'Dashboard'],
-            ['staff.index', 'staff.*', '♙', 'Data Staf'],
-            ['availability.index', 'availability.*', '◷', 'Ketersediaan'],
-            ['locations.index', 'locations.*', '⌖', 'Lokasi Kerja'],
-            ['shifts.index', 'shifts.*', '◫', 'Definisi Shift'],
-            ['requirements.index', 'requirements.*', '▤', 'Kebutuhan Staf'],
-            ['schedules.index', 'schedules.*', '✣', 'Generate & Jadwal'],
-            ['reports.index', 'reports.*', '▥', 'Laporan'],
+            ['dashboard', 'dashboard', 'home', 'Beranda'],
+            ['staff.index', 'staff.*', 'staff', 'Data Staf'],
+            ['availability.index', 'availability.*', 'availability', 'Ketersediaan'],
+            ['locations.index', 'locations.*', 'location', 'Lokasi Kerja'],
+            ['shifts.index', 'shifts.*', 'shift', 'Jam Shift'],
+            ['requirements.index', 'requirements.*', 'requirement', 'Kebutuhan Staf'],
+            ['schedules.index', 'schedules.*', 'schedule', 'Buat Jadwal'],
+            ['reports.index', 'reports.*', 'report', 'Laporan'],
         ] : [
-            ['staff-portal.index', 'staff-portal.*', '▤', 'Jadwal Saya'],
+            ['staff-portal.index', 'staff-portal.*', 'schedule', 'Jadwal Saya'],
         ];
     @endphp
     <div class="shell">
@@ -38,20 +38,23 @@
                         @php($active = request()->routeIs($pattern))
                         <a @class(['nav-link', 'on' => $active]) href="{{ route($route) }}"
                            @if($active) aria-current="page" @endif>
-                            <span class="nav-icon" aria-hidden="true">{{ $icon }}</span>{{ $label }}
+                            @include('layouts.icon', ['name' => $icon]){{ $label }}
                         </a>
                     @endif
                 @endforeach
             </nav>
             <form class="sidebar-bottom" action="{{ route('logout') }}" method="post">
                 @csrf
-                <button class="logout" type="submit"><span aria-hidden="true">↪</span> Keluar</button>
+                <button class="logout" type="submit">
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg>
+                    Keluar Akun
+                </button>
             </form>
         </aside>
         <main class="main">
             <header class="topbar">
-                <span class="topbar-location"><span>PT Artha Kembar Utama</span><b>@yield('title', 'Dashboard')</b></span>
-                <div class="current-user">{{ $user->name }} <span class="role-pill">{{ strtoupper($user->role) }}</span></div>
+                <span class="topbar-location"><span>PT Artha Kembar Utama</span><b>@yield('title', 'Beranda')</b></span>
+                <div class="current-user">{{ $user->name }} <span class="role-pill">{{ $user->role === 'admin' ? 'ADMIN' : 'STAF' }}</span></div>
             </header>
             <div class="content">
                 @if(session('success'))
@@ -64,7 +67,7 @@
                 </div>@endif
                 @yield('content')
             </div>
-            <footer class="footer">AKU StaffOps — Sistem Monitoring Ketersediaan dan Penjadwalan Shift · Proyek
+            <footer class="footer">AKU StaffOps — Sistem Pemantauan Ketersediaan dan Penjadwalan Shift · Proyek
                 penelitian</footer>
         </main>
     </div>
@@ -77,6 +80,23 @@
                 navigation.scrollLeft = activeLink.offsetLeft - (navigation.clientWidth - activeLink.offsetWidth) / 2;
             }
         }
+    </script>
+    <script>
+        // Tabel yang tidak muat diubah menjadi susunan kartu, sehingga tidak perlu digeser
+        document.querySelectorAll('.content .table-wrap').forEach(wrap => {
+            const headings = [...wrap.querySelectorAll('thead th')].map(th => th.childNodes[0]?.textContent.trim() ?? '');
+            wrap.querySelectorAll('tbody tr').forEach(row => [...row.cells].forEach((cell, index) => {
+                if (cell.colSpan === 1) cell.dataset.label = headings[index];
+            }));
+
+            let lastWidth = 0;
+            new ResizeObserver(() => {
+                if (wrap.clientWidth === lastWidth) return;
+                lastWidth = wrap.clientWidth;
+                wrap.classList.remove('stacked');
+                wrap.classList.toggle('stacked', wrap.scrollWidth > wrap.clientWidth + 1);
+            }).observe(wrap);
+        });
     </script>
     @stack('scripts')
 </body>

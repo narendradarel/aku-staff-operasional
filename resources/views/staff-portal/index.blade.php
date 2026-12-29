@@ -6,7 +6,7 @@
 
 <div class="heading">
     <div>
-        <p class="eyebrow">PORTAL MANDIRI PERSONEL</p>
+        <p class="eyebrow">PORTAL MANDIRI STAF</p>
         <h1>Jadwal Saya</h1>
         <p>
             Daftar penugasan shift resmi PT Artha Kembar Utama
@@ -90,7 +90,7 @@
 
             <a href="{{ route('staff-portal.index') }}"
                class="btn">
-                Reset Filter
+                Atur Ulang
             </a>
 
         </form>

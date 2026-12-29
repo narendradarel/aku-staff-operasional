@@ -2,7 +2,7 @@
 <html lang="id">
 <head>
     <meta charset="utf-8">
-    <title>Laporan Penjadwalan Cleaning Service</title>
+    <title>Laporan Penjadwalan Layanan Kebersihan</title>
     <style>
         @page { margin: 91pt 36pt 49pt; }
         body { font-family: DejaVu Sans, sans-serif; font-size: 9px; color: #233b37; }
@@ -50,7 +50,7 @@
             <td class="logo"><img src="{{ $documentLogo }}" alt=""></td>
             <td>
                 <div class="org">PT ARTHA KEMBAR UTAMA</div>
-                <div class="sys">AKU StaffOps · Penjadwalan Operasional Cleaning Service</div>
+                <div class="sys">AKU StaffOps · Penjadwalan Operasional Layanan Kebersihan</div>
             </td>
         </tr>
     </table>
@@ -61,14 +61,14 @@
 </footer>
 
 <div class="document-title">
-    <h1>Laporan Penjadwalan Cleaning Service</h1>
+    <h1>Laporan Penjadwalan Layanan Kebersihan</h1>
     <div class="subtitle">Periode {{ \Carbon\Carbon::parse($startDate)->translatedFormat('d F Y') }} s.d. {{ \Carbon\Carbon::parse($endDate)->translatedFormat('d F Y') }}</div>
 </div>
 
 <table class="meta">
     <tr>
         <td><span class="meta-label">Lokasi</span>{{ $selectedLocation?->name ?? 'Semua Lokasi' }}</td>
-        <td><span class="meta-label">Status jadwal</span>{{ $status === 'all' ? 'Draft & Published' : ucfirst($status) }}</td>
+        <td><span class="meta-label">Status jadwal</span>{{ $status === 'all' ? __('status.all') : __('status.'.$status) }}</td>
     </tr>
     <tr>
         <td @if($q === '') colspan="2" @endif><span class="meta-label">Dicetak oleh</span>{{ auth()->user()->name }}</td>
@@ -79,7 +79,7 @@
 </table>
 
 @if($status !== 'published')
-    <div class="warn">Laporan ini dapat memuat jadwal draft yang belum menjadi penugasan resmi staf.</div>
+    <div class="warn">Laporan ini dapat memuat jadwal draf yang belum menjadi penugasan resmi staf.</div>
 @endif
 
 <h2>A. Ringkasan</h2>
@@ -142,7 +142,7 @@
             <td class="nowrap">{{ $item->shift ? substr($item->shift->start_time, 0, 5).'-'.substr($item->shift->end_time, 0, 5) : '-' }}</td>
             <td>{{ $item->staff?->code }} {{ $item->staff?->name }}</td>
             <td class="num">{{ number_format($durationHours[$item->id] ?? 0, 2, ',', '.') }} jam</td>
-            <td><span class="status {{ $item->status }}">{{ ucfirst($item->status) }}</span></td>
+            <td><span class="status {{ $item->status }}">{{ __('status.'.$item->status) }}</span></td>
         </tr>
     @empty
         <tr><td colspan="8" class="c">Tidak ada penugasan.</td></tr>

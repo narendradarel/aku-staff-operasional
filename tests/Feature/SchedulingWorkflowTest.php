@@ -856,11 +856,11 @@ class SchedulingWorkflowTest extends TestCase
             ->assertViewHas('scheduleSlots', fn ($slots) => count($slots) === 1
                 && $slots[0]['assigned'] === 0
                 && $slots[0]['shortage'] === 3)
-            ->assertSee('BATCH AKTIF')
+            ->assertSee('PERIODE AKTIF')
             ->assertSee('Sedang Dibuka')
-            ->assertSee('Batch aktif')
+            ->assertSee('Periode aktif')
             ->assertSee('0/3 terisi')
-            ->assertSee('Assign Staf');
+            ->assertSee('Tugaskan Staf');
     }
 
     public function test_admin_can_delete_a_schedule_batch_and_its_assignments(): void
@@ -904,7 +904,7 @@ class SchedulingWorkflowTest extends TestCase
             ->get(route('schedules.index', ['batch_id' => $batch->id]))
             ->assertSee($deleteRoute)
             ->assertSee(route('schedules.batches.destroy', $otherBatch))
-            ->assertSee('aria-label="Hapus batch Batch Salah"', false);
+            ->assertSee('aria-label="Hapus periode Batch Salah"', false);
 
         $this->delete($deleteRoute)
             ->assertRedirectToRoute('schedules.index')

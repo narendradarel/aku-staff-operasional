@@ -1,10 +1,10 @@
 @extends('layouts.app')
-@section('title', $staff->exists ? 'Edit Staf' : 'Tambah Staf')
+@section('title', $staff->exists ? 'Ubah Staf' : 'Tambah Staf')
 @section('content')
     <div class="heading">
         <div>
-            <p class="eyebrow">MASTER DATA</p>
-            <h1>{{ $staff->exists ? 'Edit Staf' : 'Tambah Staf' }}</h1>
+            <p class="eyebrow">DATA INDUK</p>
+            <h1>{{ $staff->exists ? 'Ubah Staf' : 'Tambah Staf' }}</h1>
             <p>Masukkan identitas staf sesuai data yang telah diperiksa.</p>
         </div>
     </div>
@@ -15,9 +15,9 @@
                         value="{{ old('code', $staff->code) }}" placeholder="STF-001"></label><label>Nama Staf<input
                         name="name" required maxlength="150" value="{{ old('name', $staff->name) }}"></label><label>Nomor
                     Telepon<input name="phone" value="{{ old('phone', $staff->phone) }}"></label><label>Keahlian<input
-                        name="skill" value="{{ old('skill', $staff->skill) }}" placeholder="Cleaning Service"></label></div>
+                        name="skill" value="{{ old('skill', $staff->skill) }}" placeholder="Layanan Kebersihan"></label></div>
             @unless($staff->exists)
-                <h2 class="top-gap">Akun Login Staf</h2>
+                <h2 class="top-gap">Akun Masuk Staf</h2>
                 <label>Email
                     <input type="email" name="email" value="{{ old('email') }}" required maxlength="255"
                            autocomplete="off">

@@ -1,9 +1,9 @@
 @extends('layouts.app')
-@section('title', $shift->exists ? 'Edit Shift' : 'Tambah Shift')
+@section('title', $shift->exists ? 'Ubah Shift' : 'Tambah Shift')
 @section('content')
     <div class="heading">
         <div>
-            <h1>{{ $shift->exists ? 'Edit Shift' : 'Tambah Shift' }}</h1>
+            <h1>{{ $shift->exists ? 'Ubah Shift' : 'Tambah Shift' }}</h1>
             <p>Jam selesai yang lebih awal dari jam mulai dianggap berakhir pada hari berikutnya.</p>
         </div>
     </div>

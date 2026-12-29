@@ -39,11 +39,23 @@
                 </div>
                 <div>
                     <label for="login_password">Kata sandi</label>
-                    <input id="login_password" type="password" name="password" autocomplete="current-password" required>
+                    <div class="password-field">
+                        <input id="login_password" type="password" name="password" autocomplete="current-password" required>
+                        <button type="button" class="password-toggle" aria-controls="login_password" aria-pressed="false">Lihat</button>
+                    </div>
                 </div>
                 <button class="btn primary full" type="submit">Masuk</button>
             </form>
         </section>
     </main>
+    <script>
+        document.querySelector('.password-toggle').addEventListener('click', event => {
+            const input = document.getElementById('login_password');
+            const reveal = input.type === 'password';
+            input.type = reveal ? 'text' : 'password';
+            event.currentTarget.textContent = reveal ? 'Sembunyikan' : 'Lihat';
+            event.currentTarget.setAttribute('aria-pressed', reveal);
+        });
+    </script>
 </body>
 </html>

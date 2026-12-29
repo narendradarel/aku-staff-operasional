@@ -118,14 +118,14 @@
                 <option value="published"
                     @selected($status === 'published')>
 
-                    Published (Resmi)
+                    Terpublikasi (Resmi)
 
                 </option>
 
                 <option value="draft"
                     @selected($status === 'draft')>
 
-                    Draft
+                    Draf
 
                 </option>
 
@@ -154,14 +154,14 @@
 
         <button type="submit" class="btn">
 
-            Terapkan Filter
+            Terapkan
 
         </button>
 
         <a href="{{ route('reports.index') }}"
            class="btn">
 
-            Reset Filter
+            Atur Ulang
 
         </a>
 
@@ -194,7 +194,7 @@
 
         <b>{{ $totalShifts }}</b>
 
-        <small>Slot penempatan terpenuhi</small>
+        <small>Posisi penempatan terisi</small>
 
     </div>
 
@@ -232,7 +232,7 @@
 
 </div>
 
-{{-- PERINGATAN STATUS DRAFT --}}
+{{-- PERINGATAN STATUS DRAF --}}
 @if ($status !== 'published')
 
     <div class="alert warn" style="margin-bottom:18px">

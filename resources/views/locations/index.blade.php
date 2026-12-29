@@ -5,7 +5,7 @@
         <div>
             <p class="eyebrow">KONFIGURASI OPERASIONAL</p>
             <h1>Lokasi Kerja</h1>
-            <p>Lokasi penempatan cleaning service.</p>
+            <p>Lokasi penempatan layanan kebersihan.</p>
         </div><a class="btn primary" href="{{ route('locations.create') }}">＋ Tambah Lokasi</a>
     </div>
     <div class="panel">
@@ -26,7 +26,7 @@
                         <td><span
                                 class="pill {{ $location->is_active ? 'published' : 'cancelled' }}">{{ $location->is_active ? 'Aktif' : 'Nonaktif' }}</span>
                         </td>
-                        <td><a class="btn small" href="{{ route('locations.edit', $location) }}">Edit</a></td>
+                        <td><a class="btn small" href="{{ route('locations.edit', $location) }}">Ubah</a></td>
                     </tr>
                 @empty<tr>
                         <td colspan="4" class="empty">Belum ada lokasi.</td>
