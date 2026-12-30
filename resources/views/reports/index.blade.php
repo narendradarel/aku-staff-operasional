@@ -152,10 +152,10 @@
 
         </label>
 
-        <button type="submit" class="btn">
+        <button type="submit" class="btn primary">
 
-            Terapkan
-
+        Terapkan
+        
         </button>
 
         <a href="{{ route('reports.index') }}"

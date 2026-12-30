@@ -111,7 +111,8 @@
     <div class="panel">
         <div class="panel-head">
             <div>
-                <p class="eyebrow batch-detail-label">PERIODE AKTIF · DETAIL YANG SEDANG DITAMPILKAN</p>
+                <p style="font-size: 16px; font-weight: 700; color: #1e3330; margin-bottom: 8px;">
+                    Periode Aktif · Detail yang Sedang Ditampilkan </p>
                 <h2>{{ $selectedBatch->title }} <span class="pill {{ $selectedBatch->status }}">{{ strtoupper(__('status.'.$selectedBatch->status)) }}</span></h2>
                 <p class="muted small">
                     Periode {{ $selectedBatch->start_date->translatedFormat('d M Y') }} s.d. {{ $selectedBatch->end_date->translatedFormat('d M Y') }}
@@ -166,10 +167,10 @@
                     @endforeach
                 </select>
             </label>
-            <button type="submit" class="btn">Terapkan</button>
-            @if($filterDate !== '' || $filterLocation !== '')
+            <button type="submit" class="btn primary">Terapkan</button>
+                @if($filterDate !== '' || $filterLocation !== '')
                 <a href="{{ route('schedules.index', ['batch_id' => $selectedBatch->id]) }}" class="btn subtle">Atur Ulang</a>
-            @endif
+                @endif
         </form>
 
         <div class="table-wrap">
