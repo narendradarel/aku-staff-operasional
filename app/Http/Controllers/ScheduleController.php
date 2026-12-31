@@ -21,85 +21,88 @@ class ScheduleController extends Controller
 {
     public function index(Request $request, SchedulingService $scheduler): View
     {
+        $filters = $request->validate([
+            'batch_id' => ['nullable', 'integer'],
+            'date' => ['nullable', 'date_format:Y-m-d'],
+            'location_id' => ['nullable', 'integer'],
+        ]);
         $batches = ScheduleBatch::withCount('assignments')
-            ->latest()
+            ->latest('id')
             ->get();
 
-        $selectedBatchId = $request->query('batch_id') ?? $batches->first()?->id;
+        $selectedBatchId = $filters['batch_id'] ?? $batches->first()?->id;
         $selectedBatch = $selectedBatchId
             ? ScheduleBatch::with(['assignments.location', 'assignments.shift', 'assignments.staff'])->find($selectedBatchId)
             : null;
 
-        $filterDate = $request->query('date', '');
-        $filterLocation = $request->query('location_id', '');
+        $filterDate = $filters['date'] ?? '';
+        $filterLocation = $filters['location_id'] ?? '';
 
-        $assignments = collect();
         $requiredTotal = 0;
+        $filledCount = 0;
         $scheduleSlots = [];
         $shortageSlots = [];
 
         if ($selectedBatch) {
-            $assignments = $selectedBatch->assignments()
-                ->with(['location', 'shift', 'staff'])
-                ->when($filterDate !== '', fn ($q) => $q->whereDate('schedule_date', $filterDate))
-                ->when($filterLocation !== '', fn ($q) => $q->where('location_id', $filterLocation))
-                ->orderBy('schedule_date')
-                ->orderBy('location_id')
-                ->orderBy('shift_id')
-                ->get();
-
-            $daysCount = CarbonPeriod::create($selectedBatch->start_date, $selectedBatch->end_date)->count();
-            $dailyNeed = (int) ShiftRequirement::whereHas('location', fn ($q) => $q->where('is_active', true))
-                ->whereHas('shift', fn ($q) => $q->where('is_active', true))
-                ->sum('required_count');
-            $requiredTotal = $daysCount * $dailyNeed;
-
             $requirements = ShiftRequirement::with(['location', 'shift'])
                 ->where('required_count', '>', 0)
                 ->whereHas('location', fn ($q) => $q->where('is_active', true))
                 ->whereHas('shift', fn ($q) => $q->where('is_active', true))
                 ->get();
 
-            $dates = collect(CarbonPeriod::create($selectedBatch->start_date, $selectedBatch->end_date))
-                ->map(fn ($date) => $date->toDateString())
-                ->when($filterDate !== '', fn ($dates) => $dates->filter(fn ($date) => $date === $filterDate))
-                ->values();
+            $period = CarbonPeriod::create($selectedBatch->start_date, $selectedBatch->end_date);
+            $requiredTotal = $period->count() * $requirements->sum('required_count');
+            $dates = collect($period)->map(fn ($date) => $date->toDateString());
+            $slotKey = fn ($item) => "{$item->location_id}-{$item->shift_id}";
+            $allRequirementsBySlot = $requirements->keyBy($slotKey);
+            $filledCount = $selectedBatch->assignments
+                ->groupBy([fn ($assignment) => $assignment->schedule_date->toDateString(), $slotKey])
+                ->sum(fn ($slots) => $slots->sum(fn ($assignments, $key) => min(
+                    $assignments->count(),
+                    (int) ($allRequirementsBySlot->get($key)?->required_count ?? 0),
+                )));
+            $requirementsBySlot = $allRequirementsBySlot
+                ->when($filterLocation !== '', fn ($items) => $items->where('location_id', $filterLocation))
+                ->toBase();
+            $assignmentsByDate = $selectedBatch->assignments
+                ->when($filterLocation !== '', fn ($items) => $items->where('location_id', $filterLocation))
+                ->groupBy(fn ($assignment) => $assignment->schedule_date->toDateString());
 
-            $counts = $selectedBatch->assignments
-                ->groupBy(fn ($assignment) => "{$assignment->schedule_date->toDateString()}-{$assignment->location_id}-{$assignment->shift_id}")
-                ->map->count();
-            $assignmentsBySlot = $selectedBatch->assignments
-                ->groupBy(fn ($assignment) => "{$assignment->schedule_date->toDateString()}-{$assignment->location_id}-{$assignment->shift_id}");
+            foreach ($dates->when($filterDate !== '', fn ($dates) => $dates->filter(fn ($date) => $date === $filterDate)) as $date) {
+                $assignmentsBySlot = $assignmentsByDate->get($date, collect())->groupBy($slotKey);
+                $slots = $requirementsBySlot->union($assignmentsBySlot->map->first());
 
-            foreach ($dates as $date) {
-                foreach ($requirements->when($filterLocation !== '', fn ($requirements) => $requirements->where('location_id', $filterLocation)) as $requirement) {
-                    $key = "{$date}-{$requirement->location_id}-{$requirement->shift_id}";
-                    $assigned = (int) ($counts->get($key) ?? 0);
-                    $shortage = max(0, (int) $requirement->required_count - $assigned);
-                    $scheduleSlots[] = [
+                foreach ($slots as $key => $slot) {
+                    $assignments = $assignmentsBySlot->get($key, collect());
+                    $assigned = $assignments->count();
+                    $required = (int) ($requirementsBySlot->get($key)?->required_count ?? 0);
+                    $shortage = max(0, $required - $assigned);
+                    $row = [
                         'date' => $date,
-                        'location_id' => $requirement->location_id,
-                        'location' => $requirement->location->name,
-                        'shift_id' => $requirement->shift_id,
-                        'shift' => $requirement->shift->name,
-                        'start_time' => substr($requirement->shift->start_time, 0, 5),
-                        'end_time' => substr($requirement->shift->end_time, 0, 5),
-                        'required' => (int) $requirement->required_count,
+                        'location_id' => $slot->location_id,
+                        'location' => $slot->location->name,
+                        'shift_id' => $slot->shift_id,
+                        'shift' => $slot->shift->name,
+                        'start_time' => substr($slot->shift->start_time, 0, 5),
+                        'end_time' => substr($slot->shift->end_time, 0, 5),
+                        'required' => $required,
                         'assigned' => $assigned,
                         'shortage' => $shortage,
-                        'assignments' => $assignmentsBySlot->get($key, collect()),
+                        'assignments' => $assignments,
                     ];
+                    $scheduleSlots[] = $row;
 
                     if ($shortage > 0) {
-                        $shortageSlots[] = collect($scheduleSlots[array_key_last($scheduleSlots)])
-                            ->except('assignments')
-                            ->all();
+                        $shortageSlots[] = $row;
                     }
                 }
             }
         }
 
-        $locations = WorkLocation::where('is_active', true)->orderBy('name')->get();
+        $locations = WorkLocation::where('is_active', true)
+            ->orWhereIn('id', $selectedBatch?->assignments->pluck('location_id')->unique() ?? [])
+            ->orderBy('name')
+            ->get();
         $shifts = Shift::where('is_active', true)->orderBy('start_time')->get();
         $staffList = Staff::where('is_active', true)->orderBy('name')->get();
         $candidateSlots = [];
@@ -141,8 +144,8 @@ class ScheduleController extends Controller
         return view('schedules.index', compact(
             'batches',
             'selectedBatch',
-            'assignments',
             'requiredTotal',
+            'filledCount',
             'locations',
             'shifts',
             'replacementStaffByDate',
@@ -190,7 +193,7 @@ class ScheduleController extends Controller
                 throw ValidationException::withMessages(['staff_ids' => 'Pilih staf yang masih aktif dan terdaftar.']);
             }
 
-            $shift = Shift::where('is_active', true)->findOrFail($data['shift_id']);
+            $shift = Shift::where('is_active', true)->lockForUpdate()->findOrFail($data['shift_id']);
             $required = ShiftRequirement::where('location_id', $data['location_id'])
                 ->where('shift_id', $shift->id)
                 ->whereHas('location', fn ($query) => $query->where('is_active', true))
@@ -261,21 +264,23 @@ class ScheduleController extends Controller
     {
         $data = $request->validate([
             'title' => ['required', 'string', 'max:255'],
-            'start_date' => ['required', 'date'],
-            'end_date' => ['required', 'date', 'after_or_equal:start_date'],
+            'start_date' => ['required', 'date_format:Y-m-d'],
+            'end_date' => ['required', 'date_format:Y-m-d', 'after_or_equal:start_date'],
         ]);
 
-        $batch = ScheduleBatch::create([
-            'title' => $data['title'],
-            'schedule_date' => $data['start_date'],
-            'start_date' => $data['start_date'],
-            'end_date' => $data['end_date'],
-            'status' => 'draft',
-            'created_by' => $request->user()->id,
-            'generated_by' => $request->user()->id,
-        ]);
+        [$batch, $result] = DB::transaction(function () use ($data, $request, $scheduler) {
+            $batch = ScheduleBatch::create([
+                'title' => $data['title'],
+                'schedule_date' => $data['start_date'],
+                'start_date' => $data['start_date'],
+                'end_date' => $data['end_date'],
+                'status' => 'draft',
+                'created_by' => $request->user()->id,
+                'generated_by' => $request->user()->id,
+            ]);
 
-        $result = $scheduler->generateForBatch($batch);
+            return [$batch, $scheduler->generateForBatch($batch)];
+        }, 3);
 
         return $this->redirectWithGenerationResult($batch, $result, 'Periode jadwal dibuat');
     }
@@ -293,10 +298,6 @@ class ScheduleController extends Controller
 
     public function regenerate(ScheduleBatch $batch, SchedulingService $scheduler): RedirectResponse
     {
-        if ($batch->status !== 'draft') {
-            return back()->withErrors(['batch' => 'Hanya jadwal berstatus draf yang dapat disusun ulang.']);
-        }
-
         $result = $scheduler->generateForBatch($batch);
 
         return $this->redirectWithGenerationResult($batch, $result, 'Jadwal berhasil disusun ulang');
@@ -314,6 +315,7 @@ class ScheduleController extends Controller
 
         DB::transaction(function () use ($assignment, $scheduler, $data) {
             $staff = Staff::lockForUpdate()->findOrFail($data['staff_id']);
+            $shift = Shift::lockForUpdate()->findOrFail($assignment->shift_id);
             $assignment = ScheduleAssignment::lockForUpdate()->findOrFail($assignment->id);
             $date = $assignment->schedule_date->toDateString();
             $availability = Availability::availableOn($date)->where('staff_id', $staff->id)->lockForUpdate()->first();
@@ -324,7 +326,7 @@ class ScheduleController extends Controller
                 ]);
             }
 
-            if ($scheduler->hasOverlap($staff->id, $date, $assignment->shift, $assignment->id)) {
+            if ($scheduler->hasOverlap($staff->id, $date, $shift, $assignment->id)) {
                 throw ValidationException::withMessages([
                     'staff_id' => "Staf {$staff->name} sudah memiliki jadwal lain yang bentrok pada tanggal tersebut.",
                 ]);
@@ -341,11 +343,21 @@ class ScheduleController extends Controller
 
     public function publish(Request $request, ScheduleBatch $batch): RedirectResponse
     {
-        if ($batch->assignments()->count() === 0) {
-            return back()->withErrors(['batch' => 'Tidak dapat mempublikasikan periode jadwal yang belum memiliki penugasan.']);
-        }
-
         DB::transaction(function () use ($request, $batch) {
+            $batch = ScheduleBatch::lockForUpdate()->findOrFail($batch->id);
+            if ($batch->status === 'published') {
+                return;
+            }
+
+            Shift::whereIn('id', $batch->assignments()->select('shift_id'))
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get(['id']);
+
+            if (!$batch->assignments()->exists()) {
+                throw ValidationException::withMessages(['batch' => 'Tidak dapat mempublikasikan periode jadwal yang belum memiliki penugasan.']);
+            }
+
             $now = now();
 
             $batch->update([
@@ -358,7 +370,7 @@ class ScheduleController extends Controller
                 'published_at' => $now,
                 'published_by' => $request->user()->id,
             ]);
-        });
+        }, 3);
 
         return back()->with('success', 'Jadwal berhasil dipublikasikan ke Portal Staf.');
     }

@@ -528,11 +528,26 @@ class SchedulingWorkflowTest extends TestCase
 
         $this->get(route('availability.index', ['date' => $nextDate]))
             ->assertOk()
+            ->assertSee('<select name="records[' . $staff->id . '][status]">', false)
             ->assertViewHas('booked', function ($bookings) use ($staff, $nightShift, $eveningShift) {
                 $shiftIds = $bookings->get($staff->id, collect())->pluck('shift_id')->all();
 
                 return in_array($nightShift->id, $shiftIds, true)
                     && in_array($eveningShift->id, $shiftIds, true);
+            });
+
+        $this->get(route('availability.index', ['date' => $nextDate, 'status' => 'available']))
+            ->assertOk()
+            ->assertSee($staff->code);
+
+        $this->get(route('schedules.index', ['batch_id' => $firstBatch->id, 'date' => $firstDate]))
+            ->assertOk()
+            ->assertSee($staff->code)
+            ->assertSee('Ganti Staf')
+            ->assertViewHas('scheduleSlots', function ($slots) use ($nightShift) {
+                $savedSlot = collect($slots)->firstWhere('shift_id', $nightShift->id);
+
+                return $savedSlot && $savedSlot['assigned'] === 1 && $savedSlot['shortage'] === 0;
             });
 
         $replacement = $this->createStaff('STF-NIGHT-002', 'Pengganti Shift Malam');
@@ -557,6 +572,106 @@ class SchedulingWorkflowTest extends TestCase
         ]);
 
         $this->assertSame($staff->id, $nightAssignment->fresh()->staff_id);
+    }
+
+    public function test_staff_can_work_in_a_new_batch_the_day_after_a_shift_ends_at_2359(): void
+    {
+        $admin = $this->createAdmin();
+        $automatic = $this->createStaff('STF-DEC-001', 'Staf Otomatis');
+        $manual = $this->createStaff('STF-DEC-002', 'Staf Manual');
+        $firstDate = '2026-12-30';
+        $nextDate = '2026-12-31';
+        $location = WorkLocation::create(['name' => 'Lokasi Desember']);
+        $shift = Shift::create(['name' => 'Shift Sore', 'start_time' => '15:00:00', 'end_time' => '23:59:00']);
+        ShiftRequirement::create(['location_id' => $location->id, 'shift_id' => $shift->id, 'required_count' => 2]);
+
+        foreach ([$automatic, $manual] as $staff) {
+            Availability::create(['staff_id' => $staff->id, 'date' => $firstDate, 'status' => 'available']);
+        }
+        Availability::create(['staff_id' => $automatic->id, 'date' => $nextDate, 'status' => 'available']);
+
+        $this->actingAs($admin)->post(route('schedules.batches.store'), [
+            'title' => '30 Desember', 'start_date' => $firstDate, 'end_date' => $firstDate,
+        ])->assertSessionHasNoErrors();
+        $previous = ScheduleBatch::where('title', '30 Desember')->sole();
+        $this->assertSame('draft', $previous->status);
+        $this->assertSame(2, $previous->assignments()->count());
+
+        $this->post(route('schedules.batches.store'), [
+            'title' => '31 Desember', 'start_date' => $nextDate, 'end_date' => $nextDate,
+        ])->assertSessionHasNoErrors();
+        $next = ScheduleBatch::where('title', '31 Desember')->sole();
+        $this->assertSame($automatic->id, $next->assignments()->sole()->staff_id);
+
+        $this->post(route('schedules.batches.publish', $previous))->assertSessionHasNoErrors();
+        $this->get(route('availability.index', ['date' => $nextDate]))
+            ->assertViewHas('booked', fn ($booked) => !$booked->has($manual->id));
+
+        $this->put(route('availability.update'), [
+            'date' => $nextDate, 'records' => [$manual->id => ['status' => 'available']],
+        ])->assertSessionHasNoErrors();
+
+        $this->get(route('schedules.index', ['batch_id' => $next->id]))
+            ->assertViewHas('candidateSlots', function ($slots) use ($nextDate, $location, $shift, $manual) {
+                $candidate = collect($slots["{$nextDate}-{$location->id}-{$shift->id}"])->firstWhere('id', $manual->id);
+
+                return $candidate['status'] === 'available' && !$candidate['conflict'];
+            });
+
+        $this->post(route('schedules.batches.assign', $next), [
+            'schedule_date' => $nextDate,
+            'location_id' => $location->id,
+            'shift_id' => $shift->id,
+            'staff_id' => $manual->id,
+        ])->assertSessionHasNoErrors();
+
+        $this->assertSame([$automatic->id, $manual->id], $next->assignments()->orderBy('staff_id')->pluck('staff_id')->all());
+    }
+
+    public function test_admin_can_change_draft_shift_hours_without_creating_a_conflict(): void
+    {
+        $admin = $this->createAdmin();
+        $staff = $this->createStaff('STF-EDIT-001', 'Staf Uji Jam');
+        $date = '2026-12-30';
+        $location = WorkLocation::create(['name' => 'Lokasi Uji Jam']);
+        $morning = Shift::create(['name' => 'Pagi', 'start_time' => '07:00:00', 'end_time' => '12:00:00']);
+        $afternoon = Shift::create(['name' => 'Siang', 'start_time' => '15:00:00', 'end_time' => '23:59:00']);
+        $batch = ScheduleBatch::create(['title' => 'Draf Uji Jam', 'start_date' => $date, 'end_date' => $date]);
+
+        foreach ([$morning, $afternoon] as $shift) {
+            $batch->assignments()->create([
+                'staff_id' => $staff->id,
+                'location_id' => $location->id,
+                'shift_id' => $shift->id,
+                'schedule_date' => $date,
+                'status' => 'draft',
+            ]);
+        }
+
+        $url = route('shifts.update', $morning);
+        $form = ['name' => $morning->name, 'start_time' => '07:00', 'is_active' => 1];
+
+        $this->actingAs($admin)->put($url, [...$form, 'end_time' => '16:00'])
+            ->assertSessionHasErrors('start_time');
+        $this->assertSame('12:00', substr($morning->fresh()->end_time, 0, 5));
+
+        $this->put($url, [...$form, 'end_time' => '15:00'])
+            ->assertRedirectToRoute('shifts.index')
+            ->assertSessionHasNoErrors();
+        $this->assertSame('15:00', substr($morning->fresh()->end_time, 0, 5));
+        $this->assertSame(2, $batch->assignments()->count());
+
+        $this->post(route('schedules.batches.publish', $batch))->assertSessionHasNoErrors();
+        $this->get(route('shifts.edit', $morning))
+            ->assertOk()
+            ->assertViewHas('hasPublishedAssignments', true)
+            ->assertSee('Tambah shift baru');
+        $this->put($url, [...$form, 'end_time' => '14:00'])
+            ->assertSessionHasErrors('start_time');
+        $this->assertSame('15:00', substr($morning->fresh()->end_time, 0, 5));
+        $this->put($url, [...$form, 'end_time' => '15:00', 'is_active' => 0])
+            ->assertSessionHasNoErrors();
+        $this->assertFalse($morning->fresh()->is_active);
     }
 
     public function test_workload_includes_other_assignments_on_batch_end_date(): void
@@ -856,7 +971,7 @@ class SchedulingWorkflowTest extends TestCase
             ->assertViewHas('scheduleSlots', fn ($slots) => count($slots) === 1
                 && $slots[0]['assigned'] === 0
                 && $slots[0]['shortage'] === 3)
-            ->assertSee('PERIODE AKTIF')
+            ->assertSee('Periode Aktif · Detail yang Sedang Ditampilkan')
             ->assertSee('Sedang Dibuka')
             ->assertSee('Periode aktif')
             ->assertSee('0/3 terisi')

@@ -1,58 +1,70 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# AKU StaffOps
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+AKU StaffOps adalah aplikasi penjadwalan shift petugas Cleaning Service untuk PT Artha Kembar Utama. Admin memasukkan kebutuhan personel per lokasi dan shift serta ketersediaan staf per tanggal. Aplikasi menyusun draf penugasan yang dapat diperiksa admin sebelum muncul di portal staf.
 
-## About Laravel
+## Hak akses
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+| Pengguna | Fitur |
+| --- | --- |
+| Admin | Melihat ringkasan hari ini, mengelola data staf dan akun, lokasi kerja, jam shift, kebutuhan personel, ketersediaan harian, penugasan, dan laporan. |
+| Staf | Membuka **Jadwal Saya** untuk melihat jadwal terpublikasi miliknya, lokasi, jam shift, catatan penugasan, dan total jam terjadwal. |
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+Admin membuat akun staf melalui **Data Staf**. Pencatatan ketersediaan juga dilakukan oleh admin.
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+## Alur kerja
 
-## Learning Laravel
+1. **Siapkan data master.** Tambahkan staf melalui **Data Staf**, masukkan lokasi melalui **Lokasi Kerja**, dan atur waktu mulai serta selesai di **Jam Shift**.
+2. **Tentukan kebutuhan personel.** Pada **Kebutuhan Staf**, isi jumlah petugas untuk setiap kombinasi lokasi dan shift. Nilai 0 berarti kombinasi tersebut tidak memerlukan penugasan baru.
+3. **Catat ketersediaan harian.** Pada **Ketersediaan**, pilih tanggal, isi status staf, lalu simpan. Status **Tersedia** berlaku untuk satu tanggal. Ulangi pencatatan pada setiap hari yang ingin dijadwalkan. Label **Sudah Terjadwal** menandai bahwa ada shift yang berjalan pada tanggal tersebut. Status ketersediaannya tetap bisa diedit.
+4. **Buat periode jadwal.** Pada **Buat Jadwal**, isi nama periode, tanggal mulai, dan tanggal selesai. Kedua tanggal termasuk dalam periode. Generator membuat draf dari data aktif dan memprioritaskan staf tersedia dengan penugasan lebih sedikit dalam periode itu.
+5. **Tinjau draf.** Pilih periode dari daftar dan periksa kekurangan personel. Pakai **Tugaskan Staf** untuk mengisi posisi yang kosong atau **Ganti Staf** untuk memperbarui penugasan. **Susun Ulang** mengganti seluruh isi draf, termasuk penugasan manual, dengan hasil penyusunan otomatis terbaru.
+6. **Publikasikan.** Klik **Publikasikan Jadwal** setelah memeriksa draf. Sistem mensyaratkan minimal satu penugasan dan tetap menampilkan posisi yang belum terisi. Staf kemudian dapat masuk dan memilih periode tanggal di **Jadwal Saya**.
+7. **Rekap dan cetak.** Gunakan **Cetak Jadwal Harian** untuk mencetak penugasan menurut tanggal mulai shift. Menu **Laporan** menyediakan filter tanggal, lokasi, status, dan pencarian staf. Rekap berisi jumlah shift dan total jam terjadwal per staf dan per lokasi, dengan opsi cetak dan unduh PDF.
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
+## Aturan bentrok dan contoh 30–31 Desember
 
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+Sistem memeriksa irisan jam shift dengan penugasan draf dan terpublikasi di semua periode. Tanggal penugasan menunjukkan tanggal mulai shift. Jika jam selesai lebih awal daripada jam mulai, shift berakhir pada hari berikutnya.
 
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
+| Penugasan lama | Shift yang diusulkan | Hasil jika staf aktif, tersedia, dan ada posisi kosong |
+| --- | --- | --- |
+| 30 Desember pukul 15.00–23.59 | 31 Desember pukul 07.00–15.00 | Bisa ditugaskan. |
+| 30 Desember pukul 23.00 sampai 31 Desember pukul 07.00 | 31 Desember pukul 05.00–09.00 | Ditolak karena jamnya bertabrakan. |
+| 30 Desember pukul 23.00 sampai 31 Desember pukul 07.00 | 31 Desember mulai pukul 07.00 | Bisa ditugaskan karena kedua shift hanya bertemu di batas waktu. |
 
-## Agentic Development
+Jika staf yang selesai pukul 23.59 pada 30 Desember tidak muncul sebagai calon untuk 31 Desember, periksa status **Tersedia** khusus tanggal 31, status aktif staf, sisa kebutuhan shift, dan apakah ada penugasan lain yang bentrok. Status izin atau berhalangan yang dicatat setelah penjadwalan perlu ditindaklanjuti dengan mengganti petugas pada jadwal terkait.
 
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
+### Mengubah jam shift
+
+Di **Jam Shift → Ubah**, admin bisa menyimpan jam baru selama shift belum digunakan pada jadwal terpublikasi. Jika sudah ada draf, jam baru berlaku pada seluruh draf yang memakai shift tersebut. Sistem menolak perubahan jika jam baru menimbulkan bentrok. Untuk mengubah jam bagi periode berikutnya setelah jadwal terpublikasi, gunakan **Tambah Shift** dengan nama berbeda dan atur kebutuhannya di **Kebutuhan Staf**. Nonaktifkan shift lama jika sudah tidak diperlukan untuk penugasan baru.
+
+## Menjalankan demo lokal
+
+Aplikasi menggunakan Laravel 13, PHP 8.3 atau lebih baru, Composer, dan Blade. Demo berikut memakai SQLite dengan ekstensi PHP `pdo_sqlite`. Jalankan dari folder proyek pada salinan lokal dengan database demo baru.
 
 ```bash
-composer require laravel/boost --dev
-
-php artisan boost:install
+composer install
+php -r "file_exists('.env') || copy('.env.example', '.env');"
+php -r "file_exists('database/database.sqlite') || touch('database/database.sqlite');"
+php artisan key:generate
+php artisan migrate --seed
+php artisan serve
 ```
 
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
+Gunakan `DB_CONNECTION=sqlite` pada `.env` untuk langkah di atas. Untuk antarmuka Bahasa Indonesia dan batas tanggal WIB, gunakan `APP_LOCALE=id`, `APP_FALLBACK_LOCALE=id`, dan `APP_TIMEZONE=Asia/Jakarta` seperti pada `.env.example`. Halaman utama memakai aset yang tersedia di folder `public`.
 
-## Contributing
+Buka [halaman login lokal](http://127.0.0.1:8000/login). Akun berikut dibuat oleh seeder untuk demo lokal.
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+| Peran | Email demo | Kata sandi demo |
+| --- | --- | --- |
+| Admin | `admin@example.com` | `admin123` |
+| Staf (Andi Saputra) | `staff@example.test` | `DemoStaff123!` |
 
-## Code of Conduct
+Untuk demonstrasi singkat, masuk sebagai admin dan buat periode satu hari dengan tanggal hari ini. Seeder sudah menyiapkan lokasi, shift, kebutuhan, dan ketersediaan hari ini. Pastikan Andi Saputra mendapat penugasan, publikasikan jadwal, lalu masuk sebagai Andi untuk melihat **Jadwal Saya**. Terakhir, buka **Laporan** dari akun admin untuk melihat rekap penugasan yang sama.
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+## Pengujian
 
-## Security Vulnerabilities
+```bash
+php artisan test
+```
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
-
-## License
-
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+Pengujian otomatis memakai SQLite dalam memori dan mencakup hak akses, pembuatan akun staf, penjadwalan otomatis dan manual, bentrok lintas tengah malam, publikasi, portal staf, dan laporan. Lihat [alur proses bisnis](docs/ALUR_PROSES_BISNIS.md) dan [skenario uji](docs/SKENARIO_UJI.md) untuk rincian tambahan.

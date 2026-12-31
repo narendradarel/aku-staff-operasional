@@ -2,6 +2,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Shift;
+use App\Services\SchedulingService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -26,19 +27,48 @@ class ShiftController extends Controller
 
     public function edit(Shift $shift)
     {
-        return view('shifts.form', compact('shift'));
+        $hasPublishedAssignments = $shift->assignments()->where('status', 'published')->exists();
+
+        return view('shifts.form', compact('shift', 'hasPublishedAssignments'));
     }
 
-    public function update(Request $request, Shift $shift)
+    public function update(Request $request, Shift $shift, SchedulingService $scheduler)
     {
         $data = $this->validated($request, $shift);
-        if (
-            DB::table('schedule_assignments')->where('shift_id', $shift->id)->whereIn('status', ['draft', 'published'])->exists()
-            && (substr($shift->start_time, 0, 5) !== $data['start_time'] || substr($shift->end_time, 0, 5) !== $data['end_time'])
-        ) {
-            throw ValidationException::withMessages(['start_time' => 'Jam shift yang telah memiliki jadwal aktif tidak boleh diubah.']);
-        }
-        $shift->update($data);
+        DB::transaction(function () use ($shift, $data, $scheduler) {
+            // Jam shift lain juga dipakai untuk memeriksa bentrok.
+            $shift = Shift::orderBy('id')->lockForUpdate()->get()->findOrFail($shift->id);
+            $times = ['start_time' => $data['start_time'], 'end_time' => $data['end_time']];
+            $changedTimes = array_filter(
+                $times,
+                fn ($time, $field) => $time !== substr($shift->{$field}, 0, 5),
+                ARRAY_FILTER_USE_BOTH,
+            );
+
+            if ($changedTimes !== []) {
+                if ($shift->assignments()->where('status', 'published')->exists()) {
+                    throw ValidationException::withMessages([
+                        'start_time' => 'Jam shift sudah dipakai pada jadwal terpublikasi. Tambahkan shift baru untuk memakai jam berbeda.',
+                    ]);
+                }
+
+                $shift->fill($changedTimes);
+                $drafts = $shift->assignments()->where('status', 'draft')->with('staff')->lazyById();
+
+                foreach ($drafts as $assignment) {
+                    $date = $assignment->schedule_date->toDateString();
+
+                    if ($scheduler->hasOverlap($assignment->staff_id, $date, $shift, $assignment->id)) {
+                        throw ValidationException::withMessages([
+                            'start_time' => "Jam baru bentrok dengan penugasan lain untuk {$assignment->staff->name} pada {$date}. Tinjau draf penugasan terlebih dahulu.",
+                        ]);
+                    }
+                }
+            }
+
+            $shift->update(['name' => $data['name'], 'is_active' => $data['is_active']]);
+        }, 3);
+
         return redirect()->route('shifts.index')->with('success', 'Shift diperbarui.');
     }
 

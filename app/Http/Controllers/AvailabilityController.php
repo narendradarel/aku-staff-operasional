@@ -56,8 +56,7 @@ class AvailabilityController extends Controller
                     return $isScheduled;
                 }
 
-                return !$isScheduled
-                    && ($availability->get($person->id)?->status ?? 'unknown') === $filterStatus;
+                return ($availability->get($person->id)?->status ?? 'unknown') === $filterStatus;
             })->values();
         }
 

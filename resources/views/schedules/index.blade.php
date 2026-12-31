@@ -105,7 +105,6 @@
 
 @if($selectedBatch)
     @php
-        $filledCount = $selectedBatch->assignments->count();
         $percent = $requiredTotal > 0 ? min(100, round(($filledCount / $requiredTotal) * 100)) : 0;
     @endphp
     <div class="panel">
@@ -201,7 +200,11 @@
                                 <span class="sub">{{ substr($item->shift->start_time, 0, 5) }}–{{ substr($item->shift->end_time, 0, 5) }}</span>
                             </td>
                             <td>
-                                <span class="pill {{ $slot['shortage'] > 0 ? 'shortage' : 'complete' }}">{{ $slot['assigned'] }}/{{ $slot['required'] }} terisi{{ $slot['shortage'] > 0 ? ' · kurang '.$slot['shortage'] : '' }}</span>
+                                @if($slot['required'] > 0)
+                                    <span class="pill {{ $slot['shortage'] > 0 ? 'shortage' : 'complete' }}">{{ $slot['assigned'] }}/{{ $slot['required'] }} terisi{{ $slot['shortage'] > 0 ? ' · kurang '.$slot['shortage'] : '' }}</span>
+                                @else
+                                    <span class="pill">{{ $slot['assigned'] }} penugasan tersimpan</span>
+                                @endif
                                 @forelse($slot['assignments'] as $item)
                                     <span class="sub">{{ $item->staff->name }} ({{ $item->staff->code }})</span>
                                 @empty

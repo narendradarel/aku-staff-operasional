@@ -11,6 +11,7 @@ use App\Models\Staff;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonPeriod;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class SchedulingService
 {
@@ -53,14 +54,15 @@ class SchedulingService
             ->get();
 
         foreach ($existing as $item) {
-            if (!$item->shift) {
+            $existingShift = $item->shift_id === $shift->id ? $shift : $item->shift;
+            if (!$existingShift) {
                 continue;
             }
 
             [$existStart, $existEnd] = $this->bounds(
                 $item->schedule_date->toDateString(),
-                $item->shift->start_time,
-                $item->shift->end_time
+                $existingShift->start_time,
+                $existingShift->end_time
             );
 
             if ($targetStart->lessThan($existEnd) && $existStart->lessThan($targetEnd)) {
@@ -78,44 +80,38 @@ class SchedulingService
      */
     public function generateForBatch(ScheduleBatch $batch): array
     {
-        $requirements = ShiftRequirement::with(['location', 'shift'])
-            ->where('required_count', '>', 0)
-            ->whereHas('location', fn ($q) => $q->where('is_active', true))
-            ->whereHas('shift', fn ($q) => $q->where('is_active', true))
-            ->get();
+        return DB::transaction(function () use ($batch) {
+            $batch = ScheduleBatch::lockForUpdate()->findOrFail($batch->id);
+            if ($batch->status !== 'draft') {
+                throw ValidationException::withMessages(['batch' => 'Hanya jadwal berstatus draf yang dapat disusun ulang.']);
+            }
 
-        $activeStaff = Staff::where('is_active', true)->orderBy('name')->get();
-        $period = CarbonPeriod::create($batch->start_date, $batch->end_date);
+            // Penempatan manual dan generator mengunci staf sebelum memeriksa bentrok.
+            $activeStaff = Staff::where('is_active', true)->orderBy('id')->lockForUpdate()->get()->sortBy('name');
+            Shift::where('is_active', true)->orderBy('id')->lockForUpdate()->get(['id']);
+            $requirements = ShiftRequirement::with(['location', 'shift'])
+                ->where('required_count', '>', 0)
+                ->whereHas('location', fn ($q) => $q->where('is_active', true))
+                ->whereHas('shift', fn ($q) => $q->where('is_active', true))
+                ->get();
+            $period = CarbonPeriod::create($batch->start_date, $batch->end_date);
 
-        // Hitung beban kerja awal staf pada rentang tanggal batch di luar batch ini.
-        $startDate = $batch->start_date->toDateString();
-        $endDateExclusive = $batch->end_date->copy()->addDay()->toDateString();
-        $workload = [];
-        foreach ($activeStaff as $st) {
-            $workload[$st->id] = ScheduleAssignment::where('staff_id', $st->id)
-                ->where('schedule_date', '>=', $startDate)
-                ->where('schedule_date', '<', $endDateExclusive)
+            $workload = ScheduleAssignment::query()
+                ->whereIn('staff_id', $activeStaff->modelKeys())
+                ->where('schedule_date', '>=', $batch->start_date->toDateString())
+                ->where('schedule_date', '<', $batch->end_date->copy()->addDay()->toDateString())
                 ->where('batch_id', '!=', $batch->id)
                 ->whereIn('status', ['draft', 'published'])
-                ->count();
-        }
+                ->selectRaw('staff_id, COUNT(*) AS assignment_count')
+                ->groupBy('staff_id')
+                ->pluck('assignment_count', 'staff_id')
+                ->all();
+            $created = 0;
+            $totalRequired = 0;
+            $shortages = [];
 
-        $created = 0;
-        $totalRequired = 0;
-        $shortages = [];
-
-        DB::transaction(function () use (
-            $batch,
-            $requirements,
-            $activeStaff,
-            $period,
-            &$workload,
-            &$created,
-            &$totalRequired,
-            &$shortages
-        ) {
             // Bersihkan penugasan draft lama pada batch ini sebelum generate ulang.
-            ScheduleAssignment::where('batch_id', $batch->id)->delete();
+            $batch->assignments()->delete();
 
             foreach ($period as $day) {
                 $dateStr = $day->toDateString();
@@ -155,7 +151,7 @@ class SchedulingService
                             'location_id' => $req->location_id,
                             'shift_id' => $req->shift_id,
                             'staff_id' => $candidate->id,
-                            'status' => $batch->status === 'published' ? 'published' : 'draft',
+                            'status' => 'draft',
                         ]);
 
                         $workload[$candidate->id] = ($workload[$candidate->id] ?? 0) + 1;
@@ -175,12 +171,11 @@ class SchedulingService
                 'created_count' => $created,
                 'shortage_count' => max(0, $totalRequired - $created),
             ]);
-        });
-
-        return [
-            'created' => $created,
-            'required' => $totalRequired,
-            'shortages' => $shortages,
-        ];
+            return [
+                'created' => $created,
+                'required' => $totalRequired,
+                'shortages' => $shortages,
+            ];
+        }, 3);
     }
 }
