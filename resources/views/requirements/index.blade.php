@@ -60,6 +60,6 @@
 
 
 <div class="note top-gap">
-    Jumlah ini adalah konfigurasi dasar, bukan jumlah staf yang otomatis tersedia. Ketika staf kurang, generator tetap menyimpan penugasan yang berhasil dan memberikan peringatan kekurangan.
+    PT Artha Kembar Utama
 </div>
 @endsection
